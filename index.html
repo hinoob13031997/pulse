@@ -643,6 +643,10 @@
   .kpis{ display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:10px; margin-bottom:10px; }
   .kpis .dcard{ grid-column:auto; }
   @media (max-width:1000px){ .kpis{ grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); } }
+  #tp_bodyWrap .kpis{ grid-template-columns:repeat(3,minmax(0,1fr)); }
+  @media (min-width:1500px){ #tp_bodyWrap .kpis{ grid-template-columns:repeat(6,minmax(0,1fr)); } }
+  @media (max-width:600px){ #tp_bodyWrap .kpis{ grid-template-columns:repeat(2,minmax(0,1fr)); } }
+  @media (max-width:380px){ #tp_bodyWrap .kpis{ grid-template-columns:1fr; } }
   .dgrid{ display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap:10px; margin-bottom:10px; }
   .dcard{
     grid-column:span 12; min-width:0; position:relative;
@@ -6119,6 +6123,8 @@
     state.src = null;
     try{ var sv = JSON.parse(localStorage.getItem(storageKey)||"null"); if(sv && sv.src && sv.src.top){ state.src = sv.src; } }catch(e){}
     var MONTH_RU = ["январь","февраль","март","апрель","май","июнь","июль","август","сентябрь","октябрь","ноябрь","декабрь"];
+    var fmtPromiseDebt = new Intl.NumberFormat("ru-RU", {minimumFractionDigits:2, maximumFractionDigits:2});
+    function promiseMoney(v){ return fmtPromiseDebt.format(v)+" ₽"; }
     function num(v){ if(v==null||v==="") return 0; if(typeof v==="number") return v; var n=parseFloat(String(v).replace(/\s| /g,"").replace(",",".")); return isFinite(n)?n:0; }
     function dstr(v){
       if(v instanceof Date && !isNaN(v)) return v.getFullYear()+"-"+(v.getMonth()<9?"0":"")+(v.getMonth()+1)+"-"+(v.getDate()<10?"0":"")+v.getDate();
@@ -6144,7 +6150,7 @@
     function normId(v){ var s = String(v==null?"":v).trim(); if(/^\d+\.0+$/.test(s)) s = s.replace(/\.0+$/,""); return s; }
     function debtNum(v){ if(v==null||v==="") return 0; if(typeof v==="number") return v; var n = parseFloat(String(v).replace(/[^\d,.\-]/g,"").replace(",",".")); return isFinite(n)?n:0; }
     var KNOWN_RES = ["WhatsApp/Max/Telegram","Контакт не установлен: Не отвечает","Контакт не установлен: Занято","Контакт не установлен: Недоступен","Контакт не установлен: Сброс","Контакт не установлен: АО (Автоответчик)","Контакт не установлен: Не существует","Контакт не установлен: Робот"];
-    var RX = { cl:/^разговор состоялся клиент/i, th:/^разговор состоялся третье/i, no:/^контакт не установлен/i, ms:/^whatsapp|^telegram|^max\b/i, lt:/^письмо/i, ptp:/обещание оплаты/i, def:/отложенн[а-яё]* обещание/i };
+    var RX = { cl:/^разговор\s+состоялся\s*[:—-]?\s*клиент/i, th:/^разговор\s+состоялся\s*[:—-]?\s*третье/i, no:/^контакт не установлен/i, ms:/^whatsapp|^telegram|^max\b/i, lt:/^письмо/i, ptp:/обещание\s+оплаты/i, def:/отложенн[а-яё]*\s+обещание/i };
     function resGroup(r){ if(!r||/^пусто$/i.test(r)) return 6; if(RX.ms.test(r)) return 0; if(RX.no.test(r)) return 1; if(RX.cl.test(r)) return 2; if(RX.th.test(r)) return 3; if(RX.lt.test(r)) return 4; return 5; }
     function resRank(r){ var i = KNOWN_RES.indexOf(r); return resGroup(r)*100000 + (i>=0 ? i : 5000); }
 
@@ -6224,7 +6230,7 @@
         var C = src.calls, resT = C.res, opT = C.ops;
         var cnt = {}, byMonth = {}, byOp = {}, evIds = {}, n = 0, from = "", to = "";
         var ms=0, lt=0, cl=0, th=0, ptpE=0, defE=0;
-        var prom = { cp:{e:0,ids:{}}, tp:{e:0,ids:{}}, cd:{e:0,ids:{}}, td:{e:0,ids:{}} };
+        var prom = { cp:{e:0,ids:{}}, tp:{e:0,ids:{}}, up:{e:0,ids:{}}, cd:{e:0,ids:{}}, td:{e:0,ids:{}}, ud:{e:0,ids:{}} };
         C.ev.forEach(function(e){
           var id = e[0]; if(!topIds[id]) return;
           var res = resT[e[1]], d = e[2], op = opT[e[3]] || "—";
@@ -6232,9 +6238,11 @@
           var isPtp = RX.ptp.test(res) && !RX.def.test(res), isDef = RX.def.test(res);
           n++; cnt[res||"Пусто"] = (cnt[res||"Пусто"]||0)+1; evIds[id]=1;
           if(isMs) ms++; if(isLt) lt++; if(isCl) cl++; if(isTh) th++; if(isPtp) ptpE++; if(isDef) defE++;
-          var b = byId[id] || (byId[id] = {n:0, cl:0, ptpC:0, ptpT:0, defC:0, defT:0}); b.n++; if(isCl) b.cl++;
-          if(isPtp){ if(isCl){ b.ptpC++; prom.cp.e++; prom.cp.ids[id]=1; } else if(isTh){ b.ptpT++; prom.tp.e++; prom.tp.ids[id]=1; } }
-          if(isDef){ if(isCl){ b.defC++; prom.cd.e++; prom.cd.ids[id]=1; } else if(isTh){ b.defT++; prom.td.e++; prom.td.ids[id]=1; } }
+          var b = byId[id] || (byId[id] = {n:0, cl:0, ptpC:0, ptpT:0, ptpU:0, defC:0, defT:0, defU:0}); b.n++; if(isCl) b.cl++;
+          // An outcome without a party prefix is still a promise. Keep its party
+          // unknown rather than dropping the contract from the debt calculation.
+          if(isPtp){ var p = isCl ? "cp" : (isTh ? "tp" : "up"); b[isCl?"ptpC":(isTh?"ptpT":"ptpU")]++; prom[p].e++; prom[p].ids[id]=1; }
+          if(isDef){ var q = isCl ? "cd" : (isTh ? "td" : "ud"); b[isCl?"defC":(isTh?"defT":"defU")]++; prom[q].e++; prom[q].ids[id]=1; }
           if(d){ if(!from||d<from) from=d; if(!to||d>to) to=d; }
           function add(map,k){ var a = map[k] || (map[k]={n:0,no:0,ms:0,lt:0,cl:0,th:0,ptp:0,ids:{}}); a.n++; if(isNo)a.no++; if(isMs)a.ms++; if(isLt)a.lt++; if(isCl)a.cl++; if(isTh)a.th++; if(isPtp)a.ptp++; a.ids[id]=1; }
           if(d) add(byMonth, d.slice(0,7)); add(byOp, op);
@@ -6242,7 +6250,7 @@
         function fin(map){ return Object.keys(map).map(function(k){ var a=map[k]; return {k:k,n:a.n,no:a.no,ms:a.ms,lt:a.lt,cl:a.cl,th:a.th,ptp:a.ptp,ids:Object.keys(a.ids).length}; }); }
         function sumDebt(ids){ var s=0; Object.keys(ids).forEach(function(i){ s+=debtById[i]||0; }); return s; }
         function union(a,b){ var o={}; Object.keys(a).forEach(function(k){o[k]=1;}); Object.keys(b).forEach(function(k){o[k]=1;}); return o; }
-        var ptpIds = union(prom.cp.ids, prom.tp.ids), defIds = union(prom.cd.ids, prom.td.ids);
+        var ptpIds = union(union(prom.cp.ids, prom.tp.ids), prom.up.ids), defIds = union(union(prom.cd.ids, prom.td.ids), prom.ud.ids);
         var resList = Object.keys(cnt).sort(function(a,b){ return resRank(a)-resRank(b) || a.localeCompare(b,"ru"); }).map(function(k){ return {k:k, n:cnt[k]}; });
         calls = { n:n, from:from, to:to, uniqueIds:Object.keys(evIds).length,
           byMonth:fin(byMonth).sort(function(a,b){return a.k<b.k?-1:1;}), byOp:fin(byOp).sort(function(a,b){return b.n-a.n;}),
@@ -6252,18 +6260,21 @@
           prom:[
             {name:"Клиент: Обещание оплаты", e:prom.cp.e, ids:Object.keys(prom.cp.ids).length, debt:sumDebt(prom.cp.ids)},
             {name:"Третье лицо: Обещание оплаты", e:prom.tp.e, ids:Object.keys(prom.tp.ids).length, debt:sumDebt(prom.tp.ids)},
-            {name:"PTP общий итог", e:prom.cp.e+prom.tp.e, ids:Object.keys(ptpIds).length, debt:sumDebt(ptpIds), total:true},
+            {name:"Тип собеседника не указан: Обещание оплаты", e:prom.up.e, ids:Object.keys(prom.up.ids).length, debt:sumDebt(prom.up.ids)},
+            {name:"PTP общий итог", e:ptpE, ids:Object.keys(ptpIds).length, debt:sumDebt(ptpIds), total:true},
             {name:"Клиент: Отложенное обещание", e:prom.cd.e, ids:Object.keys(prom.cd.ids).length, debt:sumDebt(prom.cd.ids)},
             {name:"Третье лицо: Отложенное обещание", e:prom.td.e, ids:Object.keys(prom.td.ids).length, debt:sumDebt(prom.td.ids)},
-            {name:"Отложенное обещание общий итог", e:prom.cd.e+prom.td.e, ids:Object.keys(defIds).length, debt:sumDebt(defIds), total:true}
-          ] };
+            {name:"Тип собеседника не указан: Отложенное обещание", e:prom.ud.e, ids:Object.keys(prom.ud.ids).length, debt:sumDebt(prom.ud.ids)},
+            {name:"Отложенное обещание общий итог", e:defE, ids:Object.keys(defIds).length, debt:sumDebt(defIds), total:true}
+          ].filter(function(p){ return p.e || p.name.indexOf("Тип собеседника не указан:")!==0; }) };
       }
       var contracts = [], unworked = [];
+      function kind(c,t,u){ return [c?"Клиент":"",t?"Третье лицо":"",u?"Тип собеседника не указан":""].filter(Boolean).join(" + "); }
       rows.forEach(function(r){
         var b = r.id ? byId[r.id] : null, hasW = b ? 1 : 0, hasC = r.hasC;
         var seg = hasW&&hasC ? 0 : (hasW ? 1 : (hasC ? 2 : 3));
-        var pk = b && (b.ptpC||b.ptpT) ? (b.ptpC&&b.ptpT ? "Клиент + третье лицо" : (b.ptpC?"Клиент":"Третье лицо")) : "";
-        var dk = b && (b.defC||b.defT) ? (b.defC&&b.defT ? "Клиент + третье лицо" : (b.defC?"Клиент":"Третье лицо")) : "";
+        var pk = b ? kind(b.ptpC,b.ptpT,b.ptpU) : "";
+        var dk = b ? kind(b.defC,b.defT,b.defU) : "";
         contracts.push({ id:r.id, name:r.name, debt:r.debt, seg:seg, act:b?b.n:0, rc:b&&b.cl?1:0, ptp:pk?1:0, ptpKind:pk, def:dk?1:0, defKind:dk, hasC:hasC, hasW:hasW });
         if(!hasW) unworked.push({ id:r.id, name:r.name, debt:r.debt, op:r.op, status:r.status||"—", resp:r.resp||"—" });
       });
@@ -6323,8 +6334,9 @@
       C.forEach(function(c){
         debt += c.debt; segN[c.seg]++; segD[c.seg]+=c.debt;
         if(c.hasW){ worked++; workedDebt += c.debt; }
-        if(!c.id) emptyIds++; else { if(ids[c.id]) dupIds++; ids[c.id]=1; if(c.hasW) workedIds[c.id]=1; if(c.rc) rcIds[c.id]=1; if(c.ptp && !ptpIds[c.id]){ ptpIds[c.id]=1; ptpDebt+=c.debt; } if(c.def && !defIds[c.id]){ defIds[c.id]=1; defDebt+=c.debt; } }
+        if(!c.id) emptyIds++; else { if(ids[c.id]) dupIds++; ids[c.id]=1; if(c.hasW) workedIds[c.id]=1; if(c.rc) rcIds[c.id]=1; if(c.ptp) ptpIds[c.id]=1; if(c.def) defIds[c.id]=1; }
       });
+      ptpDebt = K ? K.metrics.ptpDebt : 0; defDebt = K ? K.metrics.defDebt : 0;
       var uniq = Object.keys(ids).length, uw = Object.keys(workedIds).length;
       var shortRes = function(r){ return String(r).replace(/^Контакт не установлен:\s*/i,'Нет контакта: ').replace(/^Разговор состоялся\s*/i,'Разговор: '); };
       var mny = function(x){ return fmtInt.format(Math.round(x))+' ₽'; };
@@ -6334,13 +6346,13 @@
       html += '<div class="d-meta"><span>'+esc(m.fileName||"")+'</span>'+(K&&K.from?'<span>действия: '+ru(K.from)+' – '+ru(K.to)+'</span>':'')+'</div>';
 
       // --- ключевые показатели ---
-      var monSpark = K && K.byMonth ? K.byMonth.map(function(a){ return a.n-a.ms-a.lt; }) : null;
       html += '<div class="kpis">'+[
         dKpi({label:"Договоров ТОП", value:fmtInt.format(total), icon:"▤", color:"#3987e5", sub:big(debt)+' долга', tip:"Строки листа «Сверка_ID». Уникальных ID — без повторов: "+uniq}),
         dKpi({label:"Отработано", value:pct(worked,total), icon:"✓", color:"#3987e5", sub:fmtInt.format(worked)+' договоров', bar:total?worked/total:0, tip:"Договоры, по которым есть хотя бы одно действие."}),
         dKpi({label:"Долга отработано", value:pct(workedDebt,debt), icon:"◔", color:"#3987e5", sub:big(workedDebt), bar:debt?workedDebt/debt:0, tip:"Доля суммы долга по отработанным договорам."}),
         dKpi({label:"Не отработано", value:fmtInt.format(total-worked), icon:"△", color:"#ff6b7a", bad:(total-worked>0), sub:pct(total-worked,total)+' · '+big(debt-workedDebt), tip:"Договоры без единого действия."}),
-        dKpi({label:"Обещания", value:fmtInt.format(Object.keys(ptpIds).length)+' <small>PTP</small>', icon:"✎", color:"#3987e5", sub:fmtInt.format(Object.keys(defIds).length)+' отложенных · '+big(ptpDebt), spark:monSpark, tip:"Уникальные ID с обещанием оплаты (PTP) и с отложенным обещанием."})
+        dKpi({label:"Обещания оплаты (PTP)", value:fmtInt.format(Object.keys(ptpIds).length)+' <small>договоров</small>', icon:"✎", color:"#3987e5", sub:promiseMoney(ptpDebt)+' остаток долга<br>'+fmtInt.format(K?K.metrics.ptp:0)+' событий', tip:"Остаток долга по уникальным ID с обещанием оплаты. Повторные события не увеличивают сумму долга. Это не сумма обещанных платежей."}),
+        dKpi({label:"Отложенные обещания", value:fmtInt.format(Object.keys(defIds).length)+' <small>договоров</small>', icon:"◷", color:"#c98500", sub:promiseMoney(defDebt)+' остаток долга<br>'+fmtInt.format(K?K.metrics.def:0)+' событий', tip:"Остаток долга по уникальным ID с отложенным обещанием. Повторные события не увеличивают сумму долга. Это не сумма обещанных платежей."})
       ].join("")+'</div>';
 
       var cards = '';
@@ -6436,17 +6448,17 @@
         var d2 = function(x){ return (x*100).toFixed(1).replace(".",",")+"%"; };
         var kvi = function(l,v){ return '<div><span>'+esc(l)+'</span><b>'+v+'</b></div>'; };
         more += det("funnel","Воронка по группе ТОП", '<div class="kvgrid-title">Результаты действий</div><div class="kvgrid">'+K.funnel.map(function(r){ return kvi(shortRes(r.k||"Пусто"), fmtInt.format(r.n)); }).join("")+'</div>'+
-          '<div class="kvgrid-title">Итоги</div><div class="kvgrid">'+[kvi("Звонки",fmtInt.format(M2.zvonki)),kvi("Общий итог",fmtInt.format(M2.total)),kvi("RC, шт",fmtInt.format(M2.rc)),kvi("RC, % от звонков",M2.zvonki?d2(M2.rc/M2.zvonki):"—"),kvi("PTP, шт",fmtInt.format(M2.ptp)),kvi("PTP, % от RC",M2.rc?d2(M2.ptp/M2.rc):"—"),kvi("PTP, остаток долга",fmtCompact(M2.ptpDebt)+' ₽'),kvi("Отложенных, шт",fmtInt.format(M2.def)),kvi("Отложенных, % от RC",M2.rc?d2(M2.def/M2.rc):"—"),kvi("Отложенных, остаток долга",fmtCompact(M2.defDebt)+' ₽')].join("")+'</div>'+
-          '<div class="hint" style="margin-top:8px">Звонки = общий итог − мессенджеры − письма. Суммы считаются по уникальным ID, без задвоения.</div>', "результаты и итоги");
-        more += det("prom","Обещания: события и суммы", '<div class="table-wrap"><table class="tbl-compact"><thead><tr><th>Вид</th><th class="amt">Событий</th><th class="amt">ID</th><th class="amt">Остаток долга</th><th class="amt">% портфеля</th></tr></thead><tbody>'+
-          K.prom.map(function(p){ return '<tr'+(p.total?' class="total"':'')+'><td>'+esc(p.name)+'</td><td class="amt">'+fmtInt.format(p.e)+'</td><td class="amt">'+fmtInt.format(p.ids)+'</td><td class="amt">'+fmtCompact(p.debt)+' ₽</td><td class="amt">'+pct(p.debt,debt,3)+'</td></tr>'; }).join("")+'</tbody></table></div>');
+          '<div class="kvgrid-title">Итоги</div><div class="kvgrid">'+[kvi("Звонки",fmtInt.format(M2.zvonki)),kvi("Общий итог",fmtInt.format(M2.total)),kvi("RC, шт",fmtInt.format(M2.rc)),kvi("RC, % от звонков",M2.zvonki?d2(M2.rc/M2.zvonki):"—"),kvi("PTP, событий",fmtInt.format(M2.ptp)),kvi("PTP, договоров",fmtInt.format(M2.ptpIds)),kvi("PTP, % от RC",M2.rc?d2(M2.ptp/M2.rc):"—"),kvi("PTP, остаток долга",promiseMoney(M2.ptpDebt)),kvi("Отложенных, событий",fmtInt.format(M2.def)),kvi("Отложенных, договоров",fmtInt.format(M2.defIds)),kvi("Отложенных, % от RC",M2.rc?d2(M2.def/M2.rc):"—"),kvi("Отложенных, остаток долга",promiseMoney(M2.defDebt))].join("")+'</div>'+
+          '<div class="hint" style="margin-top:8px">Звонки = общий итог − мессенджеры − письма. События — все записи результата; договоры и остаток долга — по уникальным ID. Повторное обещание по тому же ID увеличивает число событий, но не сумму долга. Это остаток долга, а не сумма обещанных платежей.</div>', "результаты и итоги");
+        more += det("prom","Обещания: события и суммы", '<div class="table-wrap"><table class="tbl-compact"><thead><tr><th>Вид</th><th class="amt">Событий</th><th class="amt">Уникальных договоров</th><th class="amt">Остаток долга</th><th class="amt">% портфеля</th></tr></thead><tbody>'+
+          K.prom.map(function(p){ return '<tr'+(p.total?' class="total"':'')+'><td>'+esc(p.name)+'</td><td class="amt">'+fmtInt.format(p.e)+'</td><td class="amt">'+fmtInt.format(p.ids)+'</td><td class="amt">'+promiseMoney(p.debt)+'</td><td class="amt">'+pct(p.debt,debt,3)+'</td></tr>'; }).join("")+'</tbody></table></div>');
       }
       var pr = C.filter(function(c){ return c.ptp || c.def; }).sort(function(a,b){ return b.debt-a.debt; });
       if(pr.length){
-        more += det("promc","Обещания по договорам ("+fmtInt.format(pr.length)+")", '<div class="hint" style="margin-bottom:8px">PTP: '+Object.keys(ptpIds).length+' ID · '+big(ptpDebt)+' · отложенные: '+Object.keys(defIds).length+' ID · '+big(defDebt)+(pr.length>50?' · показаны 50 крупнейших':'')+'</div><div class="table-wrap"><table class="tbl-compact"><thead><tr><th>ID договора</th><th>Должник</th><th class="amt">Остаток долга</th><th>Обещание</th><th class="amt">Действий</th></tr></thead><tbody>'+
+        more += det("promc","Обещания по договорам ("+fmtInt.format(pr.length)+")", '<div class="hint" style="margin-bottom:8px">PTP: '+Object.keys(ptpIds).length+' договоров · '+promiseMoney(ptpDebt)+' · отложенные: '+Object.keys(defIds).length+' договоров · '+promiseMoney(defDebt)+(pr.length>50?' · показаны 50 крупнейших':'')+'</div><div class="table-wrap"><table class="tbl-compact"><thead><tr><th>ID договора</th><th>Должник</th><th class="amt">Остаток долга</th><th>Обещание</th><th class="amt">Действий</th></tr></thead><tbody>'+
           pr.slice(0,50).map(function(c){ return '<tr><td class="id">'+esc(c.id)+'</td><td>'+esc(c.name)+'</td><td class="amt">'+fmtCompact(c.debt)+'</td><td>'+(c.ptp?'PTP'+(c.ptpKind?' ('+esc(c.ptpKind)+')':''):'')+(c.ptp&&c.def?' + ':'')+(c.def?'отложенное'+(c.defKind?' ('+esc(c.defKind)+')':''):'')+'</td><td class="amt">'+fmtInt.format(c.act)+'</td></tr>'; }).join("")+'</tbody></table></div>');
       }
-      more += det("how","Как это считается", '<div class="module-subtitle"><b>Загрузка:</b> два файла — выгрузка ТОП (ID договора внутренний, сумма долга + ГП остаток, комментарии, статус, ответственный) и файл звонков (ID результата, дата, оператор, ID договора внутренний); порядок и количество загрузок не важны. Действия сопоставляются с ТОП по «ID договора внутренний». Можно загрузить и готовый отчёт с листами «Сверка_ID» и «Детализация». <b>База</b> — все строки файла ТОП, даже если ID повторяется. <b>Отработан</b> — по ID найдено хотя бы одно действие. <b>RC</b> — «Разговор состоялся Клиент», <b>PTP</b> — «Обещание оплаты» (клиент и третье лицо), <b>отложенные</b> — «Отложенное обещание»; суммы обещаний считаются по уникальным ID без задвоения. Тексты комментариев на странице не показываются и не выгружаются.</div>');
+      more += det("how","Как это считается", '<div class="module-subtitle"><b>Загрузка:</b> два файла — выгрузка ТОП (ID договора внутренний, сумма долга + ГП остаток, комментарии, статус, ответственный) и файл звонков (ID результата, дата, оператор, ID договора внутренний); порядок и количество загрузок не важны. Действия сопоставляются с ТОП по «ID договора внутренний». Можно загрузить и готовый отчёт с листами «Сверка_ID» и «Детализация». <b>База</b> — все строки файла ТОП, даже если ID повторяется. <b>Отработан</b> — по ID найдено хотя бы одно действие. <b>RC</b> — «Разговор состоялся Клиент», <b>PTP</b> — «Обещание оплаты» (клиент и третье лицо), <b>отложенные</b> — «Отложенное обещание»; показываются отдельно число событий, число уникальных договоров и остаток долга по этим договорам (не сумма обещанных платежей). Повторное событие по тому же ID не увеличивает сумму долга. Результат без типа собеседника учитывается в категории «Тип собеседника не указан». Новый файл звонков заменяет предыдущий, поэтому для накопительного отчёта загружайте полную историю. Тексты комментариев на странице не показываются и не выгружаются.</div>');
       html += '<div class="d-more">'+more+'</div></div>';
 
       body.innerHTML = html;
