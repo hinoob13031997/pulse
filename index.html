@@ -1436,6 +1436,9 @@
       <div class="head"><h2>Настройки распределения</h2><span class="hint" id="ds_settingsHint"></span></div>
       <div class="controls" style="margin:12px 0">
         <label style="display:inline-flex;align-items:center;gap:7px;font-size:17.5px;font-weight:600;cursor:pointer">
+          <input type="radio" name="ds_method" value="balanced" id="ds_methodBalanced" style="width:17px;height:17px"> Равномерно (кол-во, сумма, портфели)
+        </label>
+        <label style="display:inline-flex;align-items:center;gap:7px;font-size:17.5px;font-weight:600;cursor:pointer">
           <input type="radio" name="ds_method" value="amount" id="ds_methodAmount" style="width:17px;height:17px"> По сумме долга
         </label>
         <label style="display:inline-flex;align-items:center;gap:7px;font-size:17.5px;font-weight:600;cursor:pointer">
@@ -1468,7 +1471,7 @@
         <button class="btn ghost" id="ds_addEmpBtn" style="font-size:16px">+ Добавить сотрудника</button>
         <span class="hint" id="ds_empHint" style="margin-left:auto;font-size:16px"></span>
       </div>
-      <div class="hint" style="margin-top:8px;font-size:16px;line-height:1.5">«Доля» используется в методах «По сумме долга»/«По количеству». «Цель: кол-во» и «Цель: сумма» — только в методе «По целям»: кол-во — это жёсткий лимит на сотрудника (чтобы не закинуть 200 мелких договоров), сумма — то, к чему алгоритм стремится в пределах этого лимита.</div>
+      <div class="hint" style="margin-top:8px;font-size:16px;line-height:1.5">«Доля» используется в равномерном распределении и методах по сумме/количеству. Для равных частей задайте каждому сотруднику долю 1. Во всех режимах учитываются портфели и неделимые группы должников. «Цель: кол-во» и «Цель: сумма» — только в методе «По целям»: кол-во — это жёсткий лимит на сотрудника (чтобы не закинуть 200 мелких договоров), сумма — то, к чему алгоритм стремится в пределах этого лимита.</div>
 
       <div class="head" style="margin:20px 0 6px;border-top:1px solid var(--border);padding-top:18px"><h2 style="font-size:18.5px">Фильтры: какие договоры участвуют в распределении</h2><span class="hint" style="font-size:15.5px">по умолчанию исключены закрытые/нерабочие статусы, ряд портфелей и часть операторов — список ниже</span></div>
       <div class="controls" style="margin:8px 0 4px">
@@ -1512,7 +1515,14 @@
           <input type="number" min="0" step="1000" class="mini-input" id="ds_amountMaxInput" placeholder="без ограничения"/>
         </div>
       </div>
+      <div class="controls" style="margin:12px 0">
+        <div class="fgroup sel" style="width:240px"><label for="ds_debtorColSelect">Колонка должника (обязательно)</label><select class="mini-input" id="ds_debtorColSelect"></select></div>
+        <div class="fgroup sel" style="width:210px"><label for="ds_birthColSelect">Дата рождения (для ФИО)</label><select class="mini-input" id="ds_birthColSelect"></select></div>
+        <div class="fgroup sel" style="width:240px"><label for="ds_debtColSelect">Колонка суммы долга</label><select class="mini-input" id="ds_debtColSelect"></select></div>
+      </div>
+      <div class="hint" id="ds_identityHint" style="margin-bottom:8px"></div>
       <div class="hint" id="ds_filterHint"></div>
+      <div class="hint" style="margin-top:8px">Границы суммы включительно для каждого договора. Снятые флажки исключают договоры; при явном выборе статусов или портфелей новые значения в следующих реестрах не включаются автоматически. Портфели чередуются, а неделимые группы и лимиты имеют приоритет над абсолютно равными долями.</div>
     </section>
 
     <div class="paste-panel" id="ds_pastePanel">
@@ -6499,12 +6509,13 @@
     // хвостовые пробелы иначе тихо ломают сравнение (значение просто никогда не совпадёт).
     var DEFAULT_OPERATOR_EXCLUDE = ["446","Базалей Анастасия","Баранова Елена","Гайыпова Роза","Груздев Алексей","Дерябина Анна","Егорова Светлана","Елисеев Константин","Игнатенко Дмитрий","Ижбирдеев Юнис","Катков Михаил","Кибардина Анжела","Ким Оксана","Киреева Юлия","Кленина Ольга","Ковалева Анастасия","Кондрашов Артем","Коняшова Дарья","Мазин Денис","Пермякова Светлана Андреевна","Плотников Антон","Рассказов Дмитрий","Семенова Марина","Семкина Александра","Смирнов Александр","Смирнов Денис","Соловьев Егор","Сорокин Никита","Спирин Вадим","Стрижакова Екатерина","Суханова Анна","Шлейников Артем","Эврюков Денис"];
 
-    var settings = { method:"amount", order:"desc", employees:[],
+    var settings = { method:"balanced", order:"desc", employees:[],
+      debtorCol:null, birthCol:null, debtCol:null, statusIncluded:null, portfolioIncluded:null, operatorIncluded:null,
       statusCol:DEFAULT_STATUS_COL, statusExcluded:DEFAULT_STATUS_EXCLUDE.slice(), statusColTouched:true,
       portfolioCol:DEFAULT_PORTFOLIO_COL, portfolioExcluded:DEFAULT_PORTFOLIO_EXCLUDE.slice(), portfolioColTouched:true,
       operatorCol:DEFAULT_OPERATOR_COL, operatorExcluded:DEFAULT_OPERATOR_EXCLUDE.slice(), operatorColTouched:true,
       amountMin:50000, amountMax:950000 };
-    var state = { headers:[], rows:[], amountCol:null, sourceLabel:"" };
+    var state = { headers:[], rows:[], amountCol:null, debtorCol:null, birthCol:null, sourceLabel:"", groups:new Map() };
 
     function loadSettings(){
       try{
@@ -6512,7 +6523,9 @@
         if(!raw) return; // первый запуск — остаются дефолты выше
         var parsed = JSON.parse(raw);
         if(!parsed || typeof parsed!=="object") return;
-        settings.method = ["count","targets"].indexOf(parsed.method)>-1 ? parsed.method : "amount";
+        settings.method = ["amount","count","targets","balanced"].indexOf(parsed.method)>-1 ? parsed.method : "balanced";
+        ["debtorCol","birthCol","debtCol"].forEach(function(k){ if(typeof parsed[k]==="string") settings[k]=parsed[k]; });
+        ["statusIncluded","portfolioIncluded","operatorIncluded"].forEach(function(k){ if(Array.isArray(parsed[k])) settings[k]=parsed[k].map(String); });
         settings.order = ["desc","asc","asis"].indexOf(parsed.order)>-1 ? parsed.order : "desc";
         settings.employees = Array.isArray(parsed.employees) ? parsed.employees.map(function(e){
           var w = parseFloat(e && e.weight);
@@ -6540,30 +6553,71 @@
     // Значения выбранной колонки (статус/портфель), как они встречаются в загруженных строках —
     // пустое значение показывается как «—», как и везде на дашборде.
     function colValue(row, col){ return row[col]==null || String(row[col]).trim()==="" ? "—" : String(row[col]).trim(); }
+    function filterKey(v){ return String(v).trim().replace(/\s+/g," ").toLocaleLowerCase("ru"); }
     function uniqueColValues(col){
-      if(!col) return [];
-      var seen = {}, out = [];
-      state.rows.forEach(function(r){ var v = colValue(r, col); if(!seen[v]){ seen[v]=1; out.push(v); } });
-      return out.sort(function(a,b){ return a.localeCompare(b,"ru"); });
+      if(!col || state.headers.indexOf(col)===-1) return [];
+      var seen = new Map();
+      state.rows.forEach(function(r){ var v=colValue(r,col), k=filterKey(v); if(!seen.has(k)) seen.set(k,v); });
+      return Array.from(seen.values()).sort(function(a,b){ return a.localeCompare(b,"ru"); });
     }
-    // Строка допущена к распределению, если её значение и по статусу, и по портфелю не в списке
-    // исключённых для соответствующей колонки (пустой список исключений = ничего не исключено).
-    function isRowEligible(r){
-      if(settings.statusCol && settings.statusExcluded.length){
-        if(settings.statusExcluded.indexOf(colValue(r, settings.statusCol))>-1) return false;
+    function filterRule(kind){
+      var cfg=FILTER_KINDS[kind], included=settings[kind+"Included"];
+      var list=new Set((included===null ? settings[cfg.excludedKey] : included).map(filterKey));
+      return function(v){ return included===null ? !list.has(filterKey(v)) : list.has(filterKey(v)); };
+    }
+    function debtValue(r){
+      if(!state.amountCol) return null;
+      var raw=r[state.amountCol];
+      if(typeof raw==="number") return Number.isFinite(raw) && raw>=0 ? raw : null;
+      var str=String(raw==null?"":raw).trim().replace(/[\s₽]/g,"").replace(/руб\.?$/i,"");
+      if(!/^\d+(?:[.,]\d+)?$/.test(str)) return null;
+      var v=Number(str.replace(",","."));
+      return Number.isFinite(v) ? v : null;
+    }
+    function findHeader(patterns){
+      for(var i=0;i<patterns.length;i++){
+        var found=state.headers.find(function(h){ return patterns[i].test(h.trim()); });
+        if(found) return found;
       }
-      if(settings.portfolioCol && settings.portfolioExcluded.length){
-        if(settings.portfolioExcluded.indexOf(colValue(r, settings.portfolioCol))>-1) return false;
+      return "";
+    }
+    function guessDebtor(){
+      return findHeader([/^(?:id|ид|код|идентификатор)\s*(?:должника|за[её]мщика|клиента|контрагента|физлица)(?:\s.*)?$/i,
+        /^(?:должник|за[её]мщик|клиент)\s*(?:id|ид)$/i, /^инн(?:\s+(?:должника|за[её]мщика|клиента))?$/i,
+        /^снилс(?:\s+(?:должника|за[её]мщика|клиента))?$/i,
+        /^(?:фио|ф\.и\.о\.?)(?:\s+(?:должника|за[её]мщика|клиента))?$/i,
+        /^наименование\s*\/\s*фио/i, /^фио\s*\(/i, /^(?:должник|за[её]мщик|фамилия имя отчество|наименование должника)$/i]);
+    }
+    function isNameColumn(col){ return /фио|ф\.и\.о|фамилия|наименование|^(должник|за[её]мщик)$/i.test(col||""); }
+    function guessDebt(){
+      return findHeader([/^сумма долга\s*\+\s*гп.*остаток/i, /^остаток.*долг/i, /^сумма долга/i, /^текущая задолженность/i, /^задолженность/i, /^остаток$/i]);
+    }
+    function populateIdentitySelects(){
+      state.debtorCol=settings.debtorCol===null ? guessDebtor() : settings.debtorCol;
+      state.amountCol=settings.debtCol===null ? guessDebt() : settings.debtCol;
+      state.birthCol=settings.birthCol===null ? (isNameColumn(state.debtorCol) ? findHeader([/^дата рождения(?:\s+должника)?$/i]) : "") : settings.birthCol;
+      [["debtorColSelect",settings.debtorCol,state.debtorCol,"— выберите должника —"],["debtColSelect",settings.debtCol,state.amountCol,"— выберите сумму долга —"],["birthColSelect",settings.birthCol,state.birthCol,"Без даты рождения"]].forEach(function(x){
+        var sel=el(x[0]), current=x[1], resolved=x[2];
+        sel.innerHTML='<option value="__auto"'+(current===null?" selected":"")+'>Авто'+(current===null && resolved ? ": "+esc(resolved) : "")+'</option>'+
+          '<option value=""'+(current===""?" selected":"")+'>'+esc(x[3])+'</option>'+
+          (current && state.headers.indexOf(current)===-1 ? '<option value="'+esc(current)+'" selected>Нет в файле: '+esc(current)+'</option>' : "")+
+          state.headers.map(function(h){ return '<option value="'+esc(h)+'"'+(current===h?" selected":"")+'>'+esc(h)+'</option>'; }).join("");
+      });
+      el("identityHint").textContent=state.debtorCol && isNameColumn(state.debtorCol) && !state.birthCol ?
+        "Группировка по ФИО без даты рождения: однофамильцы с одинаковым ФИО могут объединиться. Предпочтительно ID должника или ИНН." :
+        "Все подходящие по фильтрам договоры одного должника назначаются вместе. При отсутствии идентификатора договор остаётся без назначения.";
+    }
+    function debtorKey(r){
+      var raw=r[state.debtorCol], k=filterKey(raw==null?"":raw).replace(/ё/g,"е");
+      if(!k || /^(—|-|нет|не указан[о]?|null|undefined|0|n\/a)$/.test(k)) return "";
+      if(/^(?:инн|снилс)/i.test(state.debtorCol)) k=k.replace(/[\s-]/g,"");
+      if(!k || /^0+$/.test(k)) return "";
+      if(state.birthCol){
+        var date=normalizeDate(r[state.birthCol]);
+        if(!/^\d{4}-\d{2}-\d{2}$/.test(date)) return "";
+        return JSON.stringify([k,date]);
       }
-      if(settings.operatorCol && settings.operatorExcluded.length){
-        if(settings.operatorExcluded.indexOf(colValue(r, settings.operatorCol))>-1) return false;
-      }
-      if(state.amountCol && (settings.amountMin!=null || settings.amountMax!=null)){
-        var v = normalizeAmount(r[state.amountCol]);
-        if(settings.amountMin!=null && v < settings.amountMin) return false;
-        if(settings.amountMax!=null && v > settings.amountMax) return false;
-      }
-      return true;
+      return k;
     }
 
     function loadData(){
@@ -6623,6 +6677,7 @@
           '</tr>';
         }).join("");
       }
+      el("methodBalanced").checked = settings.method==="balanced";
       el("methodAmount").checked = settings.method==="amount";
       el("methodCount").checked = settings.method==="count";
       el("methodTargets").checked = settings.method==="targets";
@@ -6647,11 +6702,10 @@
       status:    {colKey:"statusCol",    excludedKey:"statusExcluded",    touchedKey:"statusColTouched",    elPrefix:"status",    allLabel:"Все статусы",    guess:function(){
         if(!state.headers.length) return "";
         var colInfo = classifyColumns(state.headers, state.rows);
-        return pickStatusColumn(state.headers, colInfo) || "";
+        return findHeader([/^рабочий статус$/i, /^статус$/i, /статус/i]) || pickStatusColumn(state.headers, colInfo) || "";
       }},
       portfolio: {colKey:"portfolioCol", excludedKey:"portfolioExcluded", touchedKey:"portfolioColTouched", elPrefix:"portfolio", allLabel:"Все портфели",   guess:function(){
-        var named = state.headers.filter(function(h){ return /портфел|цесси|цедент/i.test(h); });
-        return named.length ? named[0] : "";
+        return findHeader([/^наименование цессии в кск$/i, /^наименование портфеля$/i, /^портфель$/i, /цесси|портфел/i]);
       }},
       operator:  {colKey:"operatorCol",  excludedKey:"operatorExcluded",  touchedKey:"operatorColTouched",  elPrefix:"operator",  allLabel:"Все источники", guess:function(){
         var named = state.headers.filter(function(h){ return /оператор/i.test(h); });
@@ -6663,7 +6717,7 @@
       var parts = [];
       Object.keys(FILTER_KINDS).forEach(function(kind){
         var cfg = FILTER_KINDS[kind], col = settings[cfg.colKey], excluded = settings[cfg.excludedKey];
-        if(col) parts.push(FILTER_HINT_LABEL[kind]+' — «'+col+'»'+(excluded.length?" ("+excluded.length+" искл.)":""));
+        if(col) parts.push(FILTER_HINT_LABEL[kind]+' — «'+col+'»'+(settings[kind+"Included"]!==null ? " (выбрано "+settings[kind+"Included"].length+")" : (excluded.length?" ("+excluded.length+" искл.)":"")));
       });
       if(state.amountCol && (settings.amountMin!=null || settings.amountMax!=null)){
         parts.push('сумма — от '+(settings.amountMin!=null?fmtMoney.format(settings.amountMin):"—")+' до '+(settings.amountMax!=null?fmtMoney.format(settings.amountMax):"—")+' ₽');
@@ -6675,25 +6729,25 @@
     function renderFilterPanel(kind){
       var cfg = FILTER_KINDS[kind];
       var col = settings[cfg.colKey];
-      var excluded = settings[cfg.excludedKey];
+      var allowed = filterRule(kind);
       var panel = el(cfg.elPrefix+"Panel");
       var btn = el(cfg.elPrefix+"Btn");
       if(!panel || !btn) return;
       var values = uniqueColValues(col);
       if(!col || !values.length){
-        panel.innerHTML = '<div class="hint" style="padding:6px 4px">'+(col?"нет значений в загруженных данных":"колонка не выбрана")+'</div>';
+        panel.innerHTML = '<div class="hint" style="padding:6px 4px">'+(col?(state.headers.length && !state.headers.includes(col)?"колонка отсутствует в файле":"нет значений в загруженных данных"):"колонка не выбрана")+'</div>';
         btn.innerHTML = esc(cfg.allLabel)+' <span class="car">▾</span>';
         btn.disabled = !col;
         return;
       }
       btn.disabled = false;
-      panel.innerHTML = '<div class="ms-actions"><button type="button" data-act="all">Выбрать все</button><button type="button" data-act="none">Снять все</button></div>'+
+      panel.innerHTML = '<div class="ms-actions"><button type="button" data-act="all">Все (включая новые)</button><button type="button" data-act="none">Снять все</button></div>'+
         values.map(function(v){
-          var checked = excluded.indexOf(v)===-1 ? " checked" : "";
-          return '<label><input type="checkbox" value="'+esc(v)+'"'+checked+'/> '+esc(v.length>46?v.slice(0,44)+"…":v)+'</label>';
+          var checked = allowed(v) ? " checked" : "";
+          return '<label title="'+esc(v)+'"><input type="checkbox" value="'+esc(v)+'"'+checked+'/> '+esc(v)+'</label>';
         }).join("");
-      var includedCount = values.filter(function(v){ return excluded.indexOf(v)===-1; }).length;
-      var label = includedCount===values.length ? cfg.allLabel : includedCount+" из "+values.length;
+      var includedCount = values.filter(allowed).length;
+      var label = includedCount===values.length ? (settings[kind+"Included"]===null ? cfg.allLabel : "Все текущие") : includedCount+" из "+values.length;
       btn.innerHTML = esc(label)+' <span class="car">▾</span>';
     }
     // Заполняет выпадающие списки колонок фильтров текущими заголовками файла; если пользователь
@@ -6711,6 +6765,7 @@
         }
         var current = settings[cfg.colKey];
         sel.innerHTML = '<option value="">— не использовать —</option>'+
+          (current && headers.indexOf(current)===-1 ? '<option value="'+esc(current)+'" selected>Нет в файле: '+esc(current)+'</option>' : "")+
           headers.map(function(h){ return '<option value="'+esc(h)+'"'+(h===current?" selected":"")+'>'+esc(h)+'</option>'; }).join("");
       });
       if(anyMissing) return;
@@ -6732,140 +6787,154 @@
         var values = uniqueColValues(col);
         if(e.target.closest("[data-act=all]")){
           panel.querySelectorAll("input[type=checkbox]").forEach(function(cb){ cb.checked=true; });
-          settings[cfg.excludedKey] = [];
+          settings[cfg.excludedKey] = []; settings[kind+"Included"] = null;
           saveSettings(); renderFilterPanel(kind); updateFilterHint(); recompute();
           return;
         }
         if(e.target.closest("[data-act=none]")){
           panel.querySelectorAll("input[type=checkbox]").forEach(function(cb){ cb.checked=false; });
-          settings[cfg.excludedKey] = values.slice();
+          settings[cfg.excludedKey] = []; settings[kind+"Included"] = [];
           saveSettings(); renderFilterPanel(kind); updateFilterHint(); recompute();
           return;
         }
         if(e.target.tagName==="INPUT" && e.target.type==="checkbox"){
           var checkedVals = Array.from(panel.querySelectorAll("input[type=checkbox]:checked")).map(function(cb){ return cb.value; });
-          var excludedVals = values.filter(function(v){ return checkedVals.indexOf(v)===-1; });
-          settings[cfg.excludedKey] = excludedVals;
+          settings[cfg.excludedKey] = []; settings[kind+"Included"] = checkedVals;
           saveSettings(); updateFilterHint(); recompute();
           var includedCount = checkedVals.length;
-          btn.innerHTML = esc(includedCount===values.length?cfg.allLabel:(includedCount+" из "+values.length))+' <span class="car">▾</span>';
+          btn.innerHTML = esc(includedCount===values.length?"Все текущие":(includedCount+" из "+values.length))+' <span class="car">▾</span>';
         }
       });
     }
 
-    // ---- Алгоритм распределения ----
-    // Только строки, прошедшие фильтры по статусу/портфелю (isRowEligible), участвуют в
-    // жадном балансе; остальные помечаются как исключённые (__employee=null, __excluded=true) —
-    // они остаются в таблице и в выгрузке, но без сотрудника и без учёта в разбивке.
+    // Фильтруем отдельные договоры, затем распределяем неделимые группы должников.
+    // Договоры вне фильтров никогда не подтягиваются в рабочий пул автоматически.
+    function portfolioName(r){
+      if(!settings.portfolioCol) return "Без разбивки";
+      var v=colValue(r,settings.portfolioCol), k=filterKey(v);
+      if(!state.portNames.has(k)) state.portNames.set(k,v);
+      return state.portNames.get(k);
+    }
     function distribute(){
-      state.rows.forEach(function(r){ r.__employee = null; r.__excluded = false; r.__noSlot = false; });
-      var eligible = state.rows.filter(function(r){
-        var ok = isRowEligible(r);
-        if(!ok) r.__excluded = true;
-        return ok;
-      });
-      var excludedCount = state.rows.length - eligible.length;
-      if(!eligible.length){
-        return {ok:false, reason: excludedCount ? "Все договоры отфильтрованы по статусу/портфелю/сумме — нечего распределять. Проверьте фильтры выше." : "Нет договоров для распределения.", excludedCount: excludedCount};
+      state.groups=new Map();
+      state.rows.forEach(function(r){ r.__employee=null; r.__excluded=false; r.__noSlot=false; r.__unidentified=false; r.__badDebt=false; delete r.__debtorKey; });
+      function fail(reason){ return {ok:false,reason:reason}; }
+      if(settings.amountMin!=null && settings.amountMax!=null && settings.amountMin>settings.amountMax) return fail("Нижняя граница суммы больше верхней.");
+      if(!state.debtorCol || !state.headers.includes(state.debtorCol)) return fail("Выберите колонку должника: ID должника, ИНН или ФИО. Без неё нельзя гарантировать единое назначение.");
+      if(/договор|контракт|номер кд/i.test(state.debtorCol)) return fail("Колонка договора не идентифицирует должника. Выберите ID должника, ИНН или ФИО.");
+      if(state.birthCol && !state.headers.includes(state.birthCol)) return fail("Колонка даты рождения отсутствует. Выберите другую колонку или отключите дату рождения.");
+      if(!state.amountCol || !state.headers.includes(state.amountCol)) return fail("Выберите колонку суммы долга. Без неё диапазон и баланс сумм не рассчитываются.");
+      var rules=[];
+      for(var kind of Object.keys(FILTER_KINDS)){
+        var cfg=FILTER_KINDS[kind], col=settings[cfg.colKey];
+        if(!col) continue;
+        if(!state.headers.includes(col)) return fail("Колонка «"+col+"» отсутствует в файле. Выберите подходящую колонку фильтра «"+FILTER_HINT_LABEL[kind]+"» или явно отключите его.");
+        rules.push({col:col,allowed:filterRule(kind)});
       }
-      var items = eligible.map(function(r){ return {r:r, val: state.amountCol ? normalizeAmount(r[state.amountCol]) : 0}; });
-      if(settings.order==="desc") items.sort(function(a,b){ return b.val-a.val; });
-      else if(settings.order==="asc") items.sort(function(a,b){ return a.val-b.val; });
-
-      if(settings.method==="targets"){
-        // Метод "по целям": у каждого активного сотрудника — жёсткий лимит по количеству
-        // договоров (targetCount, 0 = без лимита) и цель по сумме (targetSum, к которой
-        // алгоритм стремится, не превышая лимит по количеству). Это исключает вырожденный
-        // случай "200 мелких договоров ради баланса по сумме", про который просил пользователь —
-        // лимит количества всегда в приоритете и никогда не нарушается.
-        var temps = settings.employees.filter(function(e){ return e.active && e.name && e.name.trim() && ((parseFloat(e.targetCount)||0)>0 || (parseFloat(e.targetSum)||0)>0); });
-        if(!temps.length) return {ok:false, reason:"Нет сотрудников с заданной целью (кол-во и/или сумма) — заполните хотя бы одну цель в таблице выше.", excludedCount: excludedCount};
-        var tloads = temps.map(function(e){
-          var tc = parseFloat(e.targetCount)||0, ts = parseFloat(e.targetSum)||0;
-          return {name:e.name.trim(), targetCount: tc>0?tc:Infinity, targetSum: ts>0?ts:Infinity, load:0, count:0, sum:0};
-        });
-        // Чередуем портфели (round-robin) перед раздачей — иначе при жёсткой квоте по
-        // количеству/сумме (targetCount/targetSum), которая почти всегда меньше всего пула
-        // подходящих договоров, раздача просто забирает N САМЫХ КРУПНЫХ договоров подряд по
-        // всему пулу — а в реальных выгрузках договоры внутри одного портфеля (транша цессии)
-        // обычно похожего размера, так что топ по сумме почти целиком состоит из одного-двух
-        // портфелей, и остальные разрешённые портфели в раздачу вообще не попадают. Берём по
-        // одному договору с каждого портфеля за круг (внутри портфеля сохраняется тот же
-        // порядок по сумме, что выбран выше), так что квота охватывает все разрешённые
-        // портфели, а не только с самыми большими суммами.
-        var orderedItems = items;
-        if(settings.portfolioCol){
-          var groups = {}, groupOrder = [];
-          items.forEach(function(it){
-            var key = colValue(it.r, settings.portfolioCol);
-            if(!groups[key]){ groups[key] = []; groupOrder.push(key); }
-            groups[key].push(it);
-          });
-          if(groupOrder.length > 1){
-            orderedItems = [];
-            var pos = {}; groupOrder.forEach(function(k){ pos[k] = 0; });
-            var left = items.length;
-            while(left > 0){
-              for(var gi=0; gi<groupOrder.length; gi++){
-                var k = groupOrder[gi], arr = groups[k], p = pos[k];
-                if(p < arr.length){ orderedItems.push(arr[p]); pos[k] = p+1; left--; }
-              }
-            }
-          }
-        }
-        var noSlotCount = 0;
-        orderedItems.forEach(function(item){
-          var cands = tloads.filter(function(l){ return l.count < l.targetCount; });
-          if(!cands.length){ item.r.__noSlot = true; noSlotCount++; return; }
-          var best = cands[0], bestScore = (best.targetSum - best.sum);
-          for(var i=1;i<cands.length;i++){
-            var score = cands[i].targetSum - cands[i].sum; // остаток до цели по сумме (может быть Infinity, если цель по сумме не задана)
-            if(score > bestScore){ best = cands[i]; bestScore = score; }
-          }
-          item.r.__employee = best.name;
-          best.count += 1; best.sum += item.val;
-        });
-        return {ok:true, breakdown: tloads, excludedCount: excludedCount, noSlotCount: noSlotCount};
-      }
-
-      var emps = settings.employees.filter(function(e){ return e.active && e.name && e.name.trim(); });
-      if(!emps.length) return {ok:false, reason:"Нет активных сотрудников — добавьте их в настройках выше.", excludedCount: excludedCount};
-      var loads = emps.map(function(e){ return {name:e.name.trim(), weight: Math.max(0.0001, parseFloat(e.weight)||1), load:0, count:0, sum:0}; });
-      var useAmount = settings.method==="amount" && state.amountCol;
-      items.forEach(function(item){
-        var best = loads[0];
-        for(var i=1;i<loads.length;i++){ if(loads[i].load/loads[i].weight < best.load/best.weight) best = loads[i]; }
-        item.r.__employee = best.name;
-        best.count += 1; best.sum += item.val;
-        best.load += useAmount ? item.val : 1;
-      });
-      return {ok:true, breakdown:loads, excludedCount:excludedCount};
-    }
-    // Пересчитывает разбивку по сотрудникам из уже проставленных r.__employee — используется
-    // после ручной правки одной строки в таблице результата, чтобы не гонять весь жадный
-    // алгоритм заново и не менять чужие назначения из-за одной правки. Исключённые фильтром
-    // строки (без __employee) в разбивку не попадают.
-    function recomputeBreakdown(){
-      var isTargets = settings.method==="targets";
-      var map = {};
-      settings.employees.forEach(function(e){
-        if(!e.active || !e.name.trim()) return;
-        var n = e.name.trim();
-        var tc = parseFloat(e.targetCount)||0, ts = parseFloat(e.targetSum)||0;
-        if(isTargets && tc<=0 && ts<=0) return; // не участвует в методе "по целям" без заданной цели
-        map[n] = {name:n, count:0, sum:0, targetCount: isTargets ? (tc>0?tc:Infinity) : undefined, targetSum: isTargets ? (ts>0?ts:Infinity) : undefined};
-      });
-      var excludedCount = 0, noSlotCount = 0;
+      var excludedCount=0, unidentifiedCount=0, badDebtCount=0, totalCount=0, totalSum=0, portTotals=new Map();
+      state.portNames=new Map();
       state.rows.forEach(function(r){
-        if(r.__excluded){ excludedCount++; return; }
-        if(r.__noSlot){ noSlotCount++; return; }
-        if(!r.__employee) return;
-        var n = r.__employee;
-        if(!map[n]) map[n] = {name:n, count:0, sum:0};
-        map[n].count++;
-        if(state.amountCol) map[n].sum += normalizeAmount(r[state.amountCol]);
+        if(!rules.every(function(rule){ return rule.allowed(colValue(r,rule.col)); })){ r.__excluded=true; excludedCount++; return; }
+        var val=debtValue(r);
+        if(val===null){ r.__badDebt=true; badDebtCount++; return; }
+        if((settings.amountMin!=null && val<settings.amountMin)||(settings.amountMax!=null && val>settings.amountMax)){ r.__excluded=true; excludedCount++; return; }
+        var key=debtorKey(r);
+        if(!key){ r.__unidentified=true; unidentifiedCount++; return; }
+        r.__debtorKey=key;
+        var g=state.groups.get(key);
+        if(!g){ g={rows:[],count:0,sum:0,ports:new Map()}; state.groups.set(key,g); }
+        g.rows.push(r); g.count++; g.sum+=val; totalCount++; totalSum+=val;
+        var port=portfolioName(r);
+        g.ports.set(port,(g.ports.get(port)||0)+1); portTotals.set(port,(portTotals.get(port)||0)+1);
       });
-      return {breakdown: Object.keys(map).map(function(k){ return map[k]; }), excludedCount:excludedCount, noSlotCount:noSlotCount};
+      var isTargets=settings.method==="targets";
+      var emps=settings.employees.filter(function(e){ return e.active && e.name.trim() && (!isTargets || e.targetCount>0 || e.targetSum>0); });
+      if(!emps.length) return fail(isTargets?"Задайте активным сотрудникам цели по количеству и/или сумме.":"Добавьте хотя бы одного активного сотрудника.");
+      if(new Set(emps.map(function(e){return filterKey(e.name);})).size!==emps.length) return fail("В списке есть одинаковые имена сотрудников. Устраните дубли.");
+      var loads=emps.map(function(e){
+        return {name:e.name.trim(),weight:Math.max(0.0001,Number(e.weight)||1),count:0,sum:0,debtorCount:0,ports:new Map(),
+          targetCount:isTargets && e.targetCount>0?Math.floor(e.targetCount):Infinity,
+          targetSum:isTargets && e.targetSum>0?e.targetSum:Infinity};
+      });
+      var weightSum=loads.reduce(function(s,l){return s+l.weight;},0);
+      var groups=Array.from(state.groups.values());
+      if(settings.order==="desc") groups.sort(function(a,b){return b.sum-a.sum;});
+      else if(settings.order==="asc") groups.sort(function(a,b){return a.sum-b.sum;});
+      // Раунды по портфелям нужны и при ограниченной квоте, и при распределении всей базы.
+      // Группа с несколькими портфелями остаётся неделимой; для очереди берём её самый редкий портфель.
+      var queues=new Map();
+      groups.forEach(function(g){
+        var port=Array.from(g.ports.keys()).sort(function(a,b){return portTotals.get(a)-portTotals.get(b);})[0];
+        if(!queues.has(port)) queues.set(port,[]);
+        queues.get(port).push(g);
+      });
+      var active=Array.from(queues.values()).map(function(q){return {q:q,i:0};}), ordered=[];
+      while(active.length){
+        active=active.filter(function(x){ ordered.push(x.q[x.i++]); return x.i<x.q.length; });
+      }
+      var countFactor=settings.method==="count"?1.5:settings.method==="amount"?0.35:1;
+      var sumFactor=settings.method==="amount"?1.5:settings.method==="count"?0.35:1;
+      function score(l,g){
+        var share=isTargets?1/loads.length:l.weight/weightSum;
+        var expectedCount=isTargets && Number.isFinite(l.targetCount)?l.targetCount:Math.max(1,totalCount*share);
+        var expectedSum=isTargets && Number.isFinite(l.targetSum)?l.targetSum:Math.max(1,totalSum*share);
+        var cnt=(2*l.count+g.count)/Math.max(1,expectedCount);
+        var sum=totalSum>0?(2*l.sum+g.sum)/Math.max(1,expectedSum):0;
+        var diversity=0;
+        if(settings.portfolioCol){
+          g.ports.forEach(function(n,p){
+            var ideal=Math.max(1,portTotals.get(p)*share);
+            if(isTargets && Number.isFinite(l.targetCount) && totalCount) ideal=Math.max(1,portTotals.get(p)*Math.min(share,l.targetCount/totalCount));
+            diversity+=n/g.count*(2*(l.ports.get(p)||0)+n)/ideal;
+          });
+        }
+        // Приоритет метода, затем баланс портфелей и числа должников. Никаких случайных назначений.
+        return countFactor*cnt+sumFactor*sum+0.9*diversity+0.15*(2*l.debtorCount+1)/Math.max(1,groups.length*share);
+      }
+      var noSlotCount=0;
+      ordered.forEach(function(g){
+        var best=null, bestScore=Infinity;
+        loads.forEach(function(l){
+          if(l.count+g.count>l.targetCount) return;
+          var v=score(l,g);
+          if(v<bestScore){ best=l; bestScore=v; }
+        });
+        if(!best){ g.rows.forEach(function(r){r.__noSlot=true;}); noSlotCount+=g.count; return; }
+        g.rows.forEach(function(r){r.__employee=best.name;});
+        best.count+=g.count; best.sum+=g.sum; best.debtorCount++;
+        g.ports.forEach(function(n,p){best.ports.set(p,(best.ports.get(p)||0)+n);});
+      });
+      return {ok:true,breakdown:loads,excludedCount:excludedCount,noSlotCount:noSlotCount,unidentifiedCount:unidentifiedCount,badDebtCount:badDebtCount};
+    }
+    function recomputeBreakdown(){
+      var isTargets=settings.method==="targets", map=new Map();
+      settings.employees.forEach(function(e){
+        if(!e.active || !e.name.trim() || (isTargets && !(e.targetCount>0 || e.targetSum>0))) return;
+        map.set(e.name.trim(),{name:e.name.trim(),count:0,sum:0,debtorCount:0,ports:new Map(),
+          targetCount:isTargets && e.targetCount>0?Math.floor(e.targetCount):Infinity,
+          targetSum:isTargets && e.targetSum>0?e.targetSum:Infinity});
+      });
+      var excludedCount=0,noSlotCount=0,unidentifiedCount=0,badDebtCount=0;
+      state.rows.forEach(function(r){
+        if(r.__excluded){excludedCount++;return;}
+        if(r.__noSlot){noSlotCount++;return;}
+        if(r.__unidentified){unidentifiedCount++;return;}
+        if(r.__badDebt){badDebtCount++;return;}
+        if(!r.__employee || !map.has(r.__employee)) return;
+        var l=map.get(r.__employee), p=portfolioName(r);
+        l.count++; l.sum+=debtValue(r)||0; l.ports.set(p,(l.ports.get(p)||0)+1);
+      });
+      state.groups.forEach(function(g){ var l=map.get(g.rows[0].__employee); if(l) l.debtorCount++; });
+      return {breakdown:Array.from(map.values()),excludedCount:excludedCount,noSlotCount:noSlotCount,unidentifiedCount:unidentifiedCount,badDebtCount:badDebtCount};
+    }
+    function reassignGroup(r,name){
+      var g=state.groups.get(r.__debtorKey);
+      if(!g || !r.__employee) return false;
+      if(name===r.__employee) return true;
+      var recipient=recomputeBreakdown().breakdown.find(function(l){return l.name===name;});
+      if(!recipient || recipient.count+g.count>recipient.targetCount) return false;
+      g.rows.forEach(function(row){row.__employee=name;});
+      return true;
     }
 
     function showEmpty(){
@@ -6886,40 +6955,43 @@
         var es = el("emptyState");
         es.style.display = "block";
         es.innerHTML = '<div class="es-icon">⚠</div>'+esc(result.reason);
-        setBadge("нужны сотрудники", "empty");
+        setBadge("проверьте настройки", "empty");
         return;
       }
       el("emptyState").style.display = "none";
       el("bodyWrap").style.display = "block";
-      renderResults(result.breakdown, result.excludedCount, result.noSlotCount);
+      renderResults(result.breakdown, result.excludedCount, result.noSlotCount, result.unidentifiedCount, result.badDebtCount);
       saveData();
       setBadge(state.sourceLabel || "готово", "live");
     }
 
-    function renderResults(breakdown, excludedCount, noSlotCount){
+    function renderResults(breakdown, excludedCount, noSlotCount, unidentifiedCount, badDebtCount){
       excludedCount = excludedCount || 0;
       noSlotCount = noSlotCount || 0;
       var isTargets = settings.method==="targets";
       var totalSum = breakdown.reduce(function(s,b){ return s+b.sum; },0);
       var totalCount = breakdown.reduce(function(s,b){ return s+b.count; },0);
-      var byAmount = (settings.method==="amount" || isTargets) && state.amountCol;
+      var byAmount = settings.method!=="count" && state.amountCol;
 
       var tiles = '<div class="tiles">'+
         '<div class="tile accent"><div class="tile-icon">⚖</div><div class="label">Договоров распределено</div><div class="value">'+fmtInt.format(totalCount)+'</div></div>'+
         '<div class="tile"><div class="tile-icon good">✓</div><div class="label">Сотрудников</div><div class="value">'+breakdown.length+'</div></div>'+
         (state.amountCol ? '<div class="tile"><div class="tile-icon gold">₽</div><div class="label">Общая сумма</div><div class="value">'+fmtMoney.format(Math.round(totalSum))+' ₽</div></div>' : '')+
         (excludedCount ? '<div class="tile bad"><div class="tile-icon bad">⛔</div><div class="label">Исключено фильтром</div><div class="value">'+fmtInt.format(excludedCount)+'</div></div>' : '')+
-        (noSlotCount ? '<div class="tile bad"><div class="tile-icon bad">⚠</div><div class="label">Вне квот (лимит сотрудников)</div><div class="value">'+fmtInt.format(noSlotCount)+'</div></div>' : '')+
+        (noSlotCount ? '<div class="tile bad"><div class="tile-icon bad">⚠</div><div class="label">Вне квот (группа не помещается)</div><div class="value">'+fmtInt.format(noSlotCount)+'</div></div>' : '')+
+        (unidentifiedCount ? '<div class="tile bad"><div class="label">Нет идентификатора должника</div><div class="value">'+fmtInt.format(unidentifiedCount)+'</div></div>' : '')+
+        (badDebtCount ? '<div class="tile bad"><div class="label">Некорректная сумма долга</div><div class="value">'+fmtInt.format(badDebtCount)+'</div></div>' : '')+
+        '<div class="tile"><div class="label">Должников распределено</div><div class="value">'+fmtInt.format(breakdown.reduce(function(s,b){return s+b.debtorCount;},0))+'</div></div>'+
       '</div>';
 
       var maxLoad = maxOf(breakdown.map(function(b){ return byAmount ? b.sum : b.count; }).concat([1]));
-      var barlist = '<section style="margin-bottom:18px"><div class="head"><h2>По сотрудникам</h2><span class="hint">'+(isTargets?"факт по количеству/сумме относительно заданных целей":(byAmount?"баланс по сумме долга":"баланс по количеству договоров"))+'</span></div><div class="barlist">'+
+      var barlist = '<section style="margin-bottom:18px"><div class="head"><h2>По сотрудникам</h2><span class="hint">'+(isTargets?"факт по количеству/сумме относительно заданных целей":(settings.method==="balanced"?"баланс по количеству, сумме и портфелям":(byAmount?"приоритет суммы долга":"приоритет количества договоров")))+'</span></div><div class="barlist">'+
         breakdown.slice().sort(function(a,b){ return b.sum-a.sum || b.count-a.count; }).map(function(b){
           var v = byAmount ? b.sum : b.count;
           var w = Math.max(3, Math.round((v/maxLoad)*100));
           var pctSum = totalSum>0 && state.amountCol ? " · "+Math.round(b.sum/totalSum*100)+"%" : "";
           var targetsTxt = isTargets ? ' · цель: '+(isFinite(b.targetCount)?fmtInt.format(b.targetCount)+' дог.':'без лимита')+(isFinite(b.targetSum)?' / '+fmtMoney.format(b.targetSum)+' ₽':'') : '';
-          var numTxt = fmtInt.format(b.count)+' дог.'+(state.amountCol?' · '+fmtMoney.format(Math.round(b.sum))+' ₽'+pctSum:'')+targetsTxt;
+          var numTxt = fmtInt.format(b.count)+' дог. · '+fmtInt.format(b.debtorCount)+' должн.'+(state.amountCol?' · '+fmtMoney.format(Math.round(b.sum))+' ₽'+pctSum:'')+targetsTxt;
           return '<div class="row"><span class="name">'+esc(b.name)+'</span><span class="num">'+numTxt+'</span><div class="track"><div class="fill" style="width:'+w+'%"></div></div></div>';
         }).join("")+
       '</div></section>';
@@ -6928,7 +7000,7 @@
       // (r.__employee задан) — исключённые фильтром и «вне квот» строки в готовый пул не входят,
       // по явной просьбе пользователя. Индекс в state.rows сохраняется у каждой строки (idx),
       // чтобы переназначение сотрудника через <select> продолжало попадать в нужную запись.
-      var empNames = settings.employees.filter(function(e){ return e.active && e.name.trim(); }).map(function(e){ return e.name.trim(); });
+      var empNames = breakdown.map(function(b){ return b.name; });
       var distributedRows = [];
       state.rows.forEach(function(r, idx){ if(r.__employee) distributedRows.push({r:r, idx:idx}); });
       var LIMIT = 500;
@@ -6951,7 +7023,7 @@
         var r = item.r, idx = item.idx;
         var cells = state.headers.map(function(h){
           var isAmt = h===state.amountCol;
-          return '<td'+(isAmt?' class="amt"':'')+'>'+(isAmt? fmtMoney.format(Math.round(normalizeAmount(r[h])))+" ₽" : esc(r[h]))+'</td>';
+          return '<td'+(isAmt?' class="amt"':'')+'>'+(isAmt? fmtMoney.format(debtValue(r))+" ₽" : esc(r[h]))+'</td>';
         }).join("");
         var optHtml = empNames.map(function(n){ return '<option value="'+esc(n)+'"'+(n===r.__employee?" selected":"")+'>'+esc(n)+'</option>'; }).join("");
         var lastCell = '<td><select class="mini-input" data-rowidx="'+idx+'" data-act="reassign">'+optHtml+'</select></td>';
@@ -6960,7 +7032,7 @@
 
       var table = '<section><div class="head"><h2>Список распределения</h2><span class="hint">'+
         (distributedRows.length>LIMIT ? 'показано '+fmtInt.format(LIMIT)+' из '+fmtInt.format(distributedRows.length)+' (равномерная выборка по всему списку)' : fmtInt.format(distributedRows.length)+' записей')+
-        ' · исключённые фильтром и «вне квот» договоры сюда не входят · строку можно переназначить вручную, полный список — в выгрузке Excel</span></div>'+
+        ' · исключённые фильтром и «вне квот» договоры сюда не входят · переназначение переносит все подходящие договоры должника разом, полный список — в выгрузке Excel</span></div>'+
         '<div style="overflow:auto;max-height:560px;border:1px solid var(--border);border-radius:var(--radius)">'+
         '<table class="editable-table" style="width:100%;border-collapse:collapse">'+
         '<thead><tr><th style="text-align:left;position:sticky;top:0;background:var(--surface-2);padding:8px;font-size:13px;color:var(--text-dim);text-transform:uppercase;letter-spacing:.04em">Сотрудник</th>'+state.headers.map(function(h){ return '<th style="text-align:left;position:sticky;top:0;background:var(--surface-2);padding:8px;font-size:13px;color:var(--text-dim);text-transform:uppercase;letter-spacing:.04em">'+esc(h)+'</th>'; }).join("")+
@@ -6968,7 +7040,16 @@
         '<tbody id="'+prefix+'resultBody">'+(tableRows || '<tr><td colspan="'+(state.headers.length+1)+'">Нет строк</td></tr>')+'</tbody>'+
         '</table></div></section>';
 
-      el("bodyWrap").innerHTML = tiles + barlist + table;
+      var portfolioHtml="";
+      if(settings.portfolioCol){
+        var portNames=new Set();
+        breakdown.forEach(function(l){l.ports.forEach(function(n,p){portNames.add(p);});});
+        var list=Array.from(portNames).sort(function(a,b){return a.localeCompare(b,"ru");});
+        portfolioHtml='<section style="margin-bottom:18px"><div class="head"><h2>Баланс портфелей</h2><span class="hint">количество договоров каждого портфеля у сотрудников</span></div><div class="ana-scroll"><table class="ana-table"><thead><tr><th>Портфель</th>'+breakdown.map(function(l){return '<th class="num">'+esc(l.name)+'</th>';}).join("")+'<th class="num">Всего</th></tr></thead><tbody>'+
+          list.map(function(p){var total=0;return '<tr><td class="nm">'+esc(p)+'</td>'+breakdown.map(function(l){var n=l.ports.get(p)||0;total+=n;return '<td class="num">'+fmtInt.format(n)+'</td>';}).join("")+'<td class="num">'+fmtInt.format(total)+'</td></tr>';}).join("")+
+          '</tbody></table></div></section>';
+      }
+      el("bodyWrap").innerHTML = tiles + barlist + portfolioHtml + table;
 
       var resultBody = document.getElementById(prefix+"resultBody");
       if(resultBody && !resultBody.__wired){
@@ -6977,10 +7058,10 @@
           var sel = e.target.closest('select[data-act="reassign"]'); if(!sel) return;
           var idx = +sel.getAttribute("data-rowidx");
           if(state.rows[idx]){
-            state.rows[idx].__employee = sel.value;
+            if(!reassignGroup(state.rows[idx],sel.value)){ alert("Вся группа должника не помещается в лимит выбранного сотрудника."); sel.value=state.rows[idx].__employee; return; }
             saveData();
             var rb = recomputeBreakdown();
-            renderResults(rb.breakdown, rb.excludedCount, rb.noSlotCount);
+            renderResults(rb.breakdown, rb.excludedCount, rb.noSlotCount, rb.unidentifiedCount, rb.badDebtCount);
           }
         });
       }
@@ -7005,9 +7086,8 @@
       setProcessing(true, "определяем колонки");
       setTimeout(function(){
         try{
-          var colInfo = classifyColumns(headers, rows);
-          var amountCol = pickAmountColumn(headers, colInfo);
-          state.rows = rows; state.headers = headers; state.amountCol = amountCol; state.sourceLabel = sourceLabel || "";
+          state.rows = rows; state.headers = headers; state.sourceLabel = sourceLabel || "";
+          populateIdentitySelects();
         }catch(err){ return failIngest(err, onDone); }
 
         setProcessing(true, "настраиваем фильтры");
@@ -7063,6 +7143,10 @@
       var inputs = el("empBody").querySelectorAll('input[data-emp="name"]');
       var last = inputs[inputs.length-1]; if(last) last.focus();
     });
+    el("methodBalanced").addEventListener("change", function(){ if(this.checked){ settings.method="balanced"; saveSettings(); updateMethodVisual(); recompute(); } });
+    [["debtorColSelect","debtorCol"],["birthColSelect","birthCol"],["debtColSelect","debtCol"]].forEach(function(pair){
+      el(pair[0]).addEventListener("change",function(){ settings[pair[1]]=this.value==="__auto"?null:this.value; populateIdentitySelects(); saveSettings(); updateFilterHint(); recompute(); });
+    });
     el("methodAmount").addEventListener("change", function(){ if(this.checked){ settings.method="amount"; saveSettings(); updateMethodVisual(); recompute(); } });
     el("methodCount").addEventListener("change", function(){ if(this.checked){ settings.method="count"; saveSettings(); updateMethodVisual(); recompute(); } });
     el("methodTargets").addEventListener("change", function(){ if(this.checked){ settings.method="targets"; saveSettings(); updateMethodVisual(); recompute(); } });
@@ -7078,15 +7162,15 @@
       saveSettings(); updateFilterHint(); recompute();
     });
     el("statusColSelect").addEventListener("change", function(){
-      settings.statusCol = this.value; settings.statusColTouched = true; settings.statusExcluded = [];
+      settings.statusCol = this.value; settings.statusColTouched = true; settings.statusExcluded = []; settings.statusIncluded = null;
       saveSettings(); renderFilterPanel("status"); updateFilterHint(); recompute();
     });
     el("portfolioColSelect").addEventListener("change", function(){
-      settings.portfolioCol = this.value; settings.portfolioColTouched = true; settings.portfolioExcluded = [];
+      settings.portfolioCol = this.value; settings.portfolioColTouched = true; settings.portfolioExcluded = []; settings.portfolioIncluded = null;
       saveSettings(); renderFilterPanel("portfolio"); updateFilterHint(); recompute();
     });
     el("operatorColSelect").addEventListener("change", function(){
-      settings.operatorCol = this.value; settings.operatorColTouched = true; settings.operatorExcluded = [];
+      settings.operatorCol = this.value; settings.operatorColTouched = true; settings.operatorExcluded = []; settings.operatorIncluded = null;
       saveSettings(); renderFilterPanel("operator"); updateFilterHint(); recompute();
     });
     wireFilterPanel("status");
@@ -7106,6 +7190,7 @@
           settings.portfolioCol = DEFAULT_PORTFOLIO_COL; settings.portfolioExcluded = DEFAULT_PORTFOLIO_EXCLUDE.slice(); settings.portfolioColTouched = true;
           settings.operatorCol = DEFAULT_OPERATOR_COL; settings.operatorExcluded = DEFAULT_OPERATOR_EXCLUDE.slice(); settings.operatorColTouched = true;
           settings.amountMin = 50000; settings.amountMax = 950000;
+          settings.statusIncluded=settings.portfolioIncluded=settings.operatorIncluded=null;
           saveSettings();
           populateFilterColumnSelects();
           el("amountMinInput").value = settings.amountMin;
@@ -7175,6 +7260,7 @@
     el("resetBtn").addEventListener("click", function(){
       customConfirm("Очистить загруженный список договоров? Настройки сотрудников сохранятся.", function(){
         state.rows = []; state.headers = []; state.amountCol = null; state.sourceLabel = "";
+        populateIdentitySelects(); populateFilterColumnSelects();
         try{ localStorage.removeItem(dataKey); localStorage.removeItem(dataKey+"_label"); }catch(e){}
         showEmpty();
       });
@@ -7186,7 +7272,7 @@
       if(!distributed.length){ alert("Нет распределённых договоров для выгрузки. Сначала загрузите файл и проверьте, что сотрудникам хватает лимитов/долей."); return; }
       var data = distributed.map(function(r){
         var o = {};
-        state.headers.forEach(function(h){ o[h] = h===state.amountCol ? normalizeAmount(r[h]) : r[h]; });
+        state.headers.forEach(function(h){ o[h] = h===state.amountCol ? debtValue(r) : r[h]; });
         o["Сотрудник"] = r.__employee;
         return o;
       });
@@ -7199,6 +7285,7 @@
 
     loadSettings();
     loadData();
+    populateIdentitySelects();
     renderEmployees();
     populateFilterColumnSelects();
     if(state.rows.length) recompute(); else showEmpty();
