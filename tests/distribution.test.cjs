@@ -84,3 +84,58 @@ test('same FIO with distinct dates does not merge; same FIO normalized and same 
   const a=app(rows,{debtorCol:'ФИО'},cols);assert.equal(a.state.birthCol,'Дата рождения');
   assert.equal(a.distribute().ok,true);assert.equal(a.state.groups.size,2);assert.equal(a.state.rows[0].__employee,a.state.rows[1].__employee);
 });
+
+const cedentHeaders=[...headers,'Наименование цедента'];
+const cedentRow=(contract,debtor,portfolio,cedent,amount=60000,status='В работе')=>({...row(contract,debtor,portfolio,amount,status),'Наименование цедента':cedent});
+test('existing settings auto-detect Наименование цедента without losing cession filter or adding restrictions',()=>{
+  const a=app([cedentRow('1','d1','Альфа 1','Цедент А'),cedentRow('2','d2','Альфа 1','Цедент Б'),cedentRow('3','d3','Аврора 1','Цедент А')],{portfolioIncluded:['Альфа 1']},cedentHeaders);
+  assert.equal(a.settings.cedentCol,'Наименование цедента');
+  assert.equal(a.settings.cedentIncluded,null);
+  assert.equal(a.settings.portfolioCol,'Наименование цессии в КСК');
+  assert.equal(a.distribute().excludedCount,1);
+  assert.equal(a.exported().length,2);
+  assert.match(a.elements.get('ds_cedentPanel').innerHTML,/Цедент А/);
+  assert.match(a.elements.get('ds_bodyWrap').innerHTML,/Баланс цедентов/);
+});
+test('cedent AND cession AND working status AND inclusive amount; debtor group stays intact',()=>{
+  const rows=[
+    cedentRow('1','d1','Альфа 1','Цедент А',50000),cedentRow('2','d1','Альфа 2','Цедент Б',100000),
+    cedentRow('3','d1','Альфа 1','Цедент В'),cedentRow('4','d2','Аврора 1','Цедент А'),
+    cedentRow('5','d3','Альфа 1','Цедент А',100001),cedentRow('6','d4','Альфа 1','Цедент А',60000,'Исполнено')
+  ];
+  const a=app(rows,{cedentCol:'Наименование цедента',cedentIncluded:['Цедент А','Цедент Б'],portfolioIncluded:['Альфа 1','Альфа 2'],statusIncluded:['В работе']},cedentHeaders);
+  const out=a.distribute();assert.equal(out.ok,true);assert.equal(out.excludedCount,4);
+  assert.equal(a.exported().length,2);assert.ok(a.state.rows[0].__employee);
+  assert.equal(a.state.rows[0].__employee,a.state.rows[1].__employee);
+  const assigned=a.state.rows[0].__employee;
+  const newOwner=employees.find(e=>e.name!==assigned).name;
+  assert.ok(a.reassignGroup(a.state.rows[0],newOwner));
+  const l=a.recomputeBreakdown().breakdown.find(e=>e.name===newOwner);
+  assert.equal(l.cedents.get('Цедент А'),1);assert.equal(l.cedents.get('Цедент Б'),1);
+});
+test('selected cedents survive saved settings and a new cedent is not implicitly admitted',()=>{
+  const a=app([cedentRow('1','d1','Альфа 1','Цедент А'),cedentRow('2','d2','Альфа 1','Цедент Б')],{cedentCol:'Наименование цедента',cedentIncluded:['Цедент А']},cedentHeaders);
+  assert.equal(a.distribute().excludedCount,1);
+  const saved=JSON.parse(a.storage.get('settings'));
+  const b=app([cedentRow('3','d3','Альфа 1','Цедент В')],saved,cedentHeaders);
+  assert.equal(b.distribute().excludedCount,1);
+  const c=app([row('1','d1','Альфа 1',60000)],saved,headers);
+  assert.equal(c.distribute().ok,false);assert.equal(c.exported().length,0);
+  const d=app([row('1','d1','Альфа 1',60000)]);
+  assert.equal(d.settings.cedentCol,'');assert.equal(d.distribute().ok,true);
+});
+test('all modes balance cedents independently when one cedent has multiple cessions',()=>{
+  const rows=[];
+  for(const [p,c] of [['Альфа 1','Цедент А'],['Альфа 2','Цедент А'],['Аврора 1','Цедент Б']]){
+    for(let i=0;i<30;i++)rows.push(cedentRow(p+i,p+i,p,c,50000+i*1000));
+  }
+  for(const method of ['balanced','count','amount']){
+    const a=app(rows,{method},cedentHeaders), out=a.distribute();assert.equal(out.ok,true);
+    for(const l of out.breakdown){
+      assert.ok(l.count>=29&&l.count<=31,method+' count '+l.count);
+      assert.equal(l.ports.size,3); assert.equal(l.cedents.size,2);
+      assert.ok(l.cedents.get('Цедент А')>=18 && l.cedents.get('Цедент А')<=22);
+      assert.ok(l.cedents.get('Цедент Б')>=9 && l.cedents.get('Цедент Б')<=11);
+    }
+  }
+});

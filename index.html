@@ -1475,7 +1475,7 @@
 
       <div class="head" style="margin:20px 0 6px;border-top:1px solid var(--border);padding-top:18px"><h2 style="font-size:18.5px">Фильтры: какие договоры участвуют в распределении</h2><span class="hint" style="font-size:15.5px">по умолчанию исключены закрытые/нерабочие статусы, ряд портфелей и часть операторов — список ниже</span></div>
       <div class="controls" style="margin:8px 0 4px">
-        <button class="btn ghost" id="ds_restoreDefaultsBtn" style="font-size:15.5px" title="Вернуть исключения по статусу/портфелю/оператору и диапазон суммы к значениям по умолчанию, заданным в приложении">↺ Восстановить фильтры по умолчанию</button>
+        <button class="btn ghost" id="ds_restoreDefaultsBtn" style="font-size:15.5px" title="Вернуть исключения по статусу/портфелю/цеденту/оператору и диапазон суммы к значениям по умолчанию, заданным в приложении">↺ Восстановить фильтры по умолчанию</button>
         <span class="hint" style="font-size:15px">на случай, если фильтры в этом браузере остались от более раннего варианта настроек — сотрудников и метод распределения это не трогает</span>
       </div>
       <div class="controls" style="margin:10px 0">
@@ -1489,13 +1489,22 @@
           <div class="multi-select-panel" id="ds_statusPanel"></div>
         </div>
         <div class="fgroup sel" style="width:210px">
-          <label for="ds_portfolioColSelect">Колонка портфеля</label>
+          <label for="ds_portfolioColSelect">Колонка цессии / портфеля</label>
           <select class="mini-input" id="ds_portfolioColSelect"><option value="">— не использовать —</option></select>
         </div>
         <div class="fgroup sel multi-select" style="width:220px">
-          <label>Портфели для распределения</label>
+          <label>Цессии / портфели для распределения</label>
           <button type="button" class="multi-select-btn" id="ds_portfolioBtn">Все портфели <span class="car">▾</span></button>
           <div class="multi-select-panel" id="ds_portfolioPanel"></div>
+        </div>
+        <div class="fgroup sel" style="width:210px">
+          <label for="ds_cedentColSelect">Колонка цедента</label>
+          <select class="mini-input" id="ds_cedentColSelect"><option value="">— не использовать —</option></select>
+        </div>
+        <div class="fgroup sel multi-select" style="width:220px">
+          <label>Цеденты для распределения</label>
+          <button type="button" class="multi-select-btn" id="ds_cedentBtn">Все цеденты <span class="car">▾</span></button>
+          <div class="multi-select-panel" id="ds_cedentPanel"></div>
         </div>
         <div class="fgroup sel" style="width:210px">
           <label for="ds_operatorColSelect">Колонка источника (оператора)</label>
@@ -1522,7 +1531,7 @@
       </div>
       <div class="hint" id="ds_identityHint" style="margin-bottom:8px"></div>
       <div class="hint" id="ds_filterHint"></div>
-      <div class="hint" style="margin-top:8px">Границы суммы включительно для каждого договора. Снятые флажки исключают договоры; при явном выборе статусов или портфелей новые значения в следующих реестрах не включаются автоматически. Портфели чередуются, а неделимые группы и лимиты имеют приоритет над абсолютно равными долями.</div>
+      <div class="hint" style="margin-top:8px">Границы суммы включительно для каждого договора. Снятые флажки исключают договоры; при явном выборе статусов, портфелей или цедентов новые значения в следующих реестрах не включаются автоматически. Фильтры цедента и цессии применяются одновременно. Портфели чередуются, а неделимые группы и лимиты имеют приоритет над абсолютно равными долями.</div>
     </section>
 
     <div class="paste-panel" id="ds_pastePanel">
@@ -6510,7 +6519,8 @@
     var DEFAULT_OPERATOR_EXCLUDE = ["446","Базалей Анастасия","Баранова Елена","Гайыпова Роза","Груздев Алексей","Дерябина Анна","Егорова Светлана","Елисеев Константин","Игнатенко Дмитрий","Ижбирдеев Юнис","Катков Михаил","Кибардина Анжела","Ким Оксана","Киреева Юлия","Кленина Ольга","Ковалева Анастасия","Кондрашов Артем","Коняшова Дарья","Мазин Денис","Пермякова Светлана Андреевна","Плотников Антон","Рассказов Дмитрий","Семенова Марина","Семкина Александра","Смирнов Александр","Смирнов Денис","Соловьев Егор","Сорокин Никита","Спирин Вадим","Стрижакова Екатерина","Суханова Анна","Шлейников Артем","Эврюков Денис"];
 
     var settings = { method:"balanced", order:"desc", employees:[],
-      debtorCol:null, birthCol:null, debtCol:null, statusIncluded:null, portfolioIncluded:null, operatorIncluded:null,
+      debtorCol:null, birthCol:null, debtCol:null, statusIncluded:null, portfolioIncluded:null, cedentIncluded:null, operatorIncluded:null,
+      cedentCol:"", cedentExcluded:[], cedentColTouched:false,
       statusCol:DEFAULT_STATUS_COL, statusExcluded:DEFAULT_STATUS_EXCLUDE.slice(), statusColTouched:true,
       portfolioCol:DEFAULT_PORTFOLIO_COL, portfolioExcluded:DEFAULT_PORTFOLIO_EXCLUDE.slice(), portfolioColTouched:true,
       operatorCol:DEFAULT_OPERATOR_COL, operatorExcluded:DEFAULT_OPERATOR_EXCLUDE.slice(), operatorColTouched:true,
@@ -6525,7 +6535,7 @@
         if(!parsed || typeof parsed!=="object") return;
         settings.method = ["amount","count","targets","balanced"].indexOf(parsed.method)>-1 ? parsed.method : "balanced";
         ["debtorCol","birthCol","debtCol"].forEach(function(k){ if(typeof parsed[k]==="string") settings[k]=parsed[k]; });
-        ["statusIncluded","portfolioIncluded","operatorIncluded"].forEach(function(k){ if(Array.isArray(parsed[k])) settings[k]=parsed[k].map(String); });
+        ["statusIncluded","portfolioIncluded","cedentIncluded","operatorIncluded"].forEach(function(k){ if(Array.isArray(parsed[k])) settings[k]=parsed[k].map(String); });
         settings.order = ["desc","asc","asis"].indexOf(parsed.order)>-1 ? parsed.order : "desc";
         settings.employees = Array.isArray(parsed.employees) ? parsed.employees.map(function(e){
           var w = parseFloat(e && e.weight);
@@ -6540,6 +6550,9 @@
         settings.portfolioCol = String(parsed.portfolioCol||"");
         settings.portfolioExcluded = Array.isArray(parsed.portfolioExcluded) ? parsed.portfolioExcluded.map(String) : [];
         settings.portfolioColTouched = !!parsed.portfolioColTouched;
+        settings.cedentCol = String(parsed.cedentCol||"");
+        settings.cedentExcluded = Array.isArray(parsed.cedentExcluded) ? parsed.cedentExcluded.map(String) : [];
+        settings.cedentColTouched = !!parsed.cedentColTouched || settings.cedentIncluded!==null || settings.cedentExcluded.length>0;
         settings.operatorCol = String(parsed.operatorCol||"");
         settings.operatorExcluded = Array.isArray(parsed.operatorExcluded) ? parsed.operatorExcluded.map(String) : [];
         settings.operatorColTouched = !!parsed.operatorColTouched;
@@ -6695,7 +6708,7 @@
     }
 
     // ---- Фильтры: какие договоры допускаются к распределению ----
-    // Три однотипных фильтра (статус/портфель/источник-оператор) описаны одной конфигурацией,
+    // Фильтры (статус/портфель/цедент/источник-оператор) описаны одной конфигурацией,
     // чтобы не дублировать одну и ту же логику панели флажков три раза — поле в settings,
     // подпись, элементы на странице и функция автоопределения колонки берутся отсюда.
     var FILTER_KINDS = {
@@ -6707,12 +6720,15 @@
       portfolio: {colKey:"portfolioCol", excludedKey:"portfolioExcluded", touchedKey:"portfolioColTouched", elPrefix:"portfolio", allLabel:"Все портфели",   guess:function(){
         return findHeader([/^наименование цессии в кск$/i, /^наименование портфеля$/i, /^портфель$/i, /цесси|портфел/i]);
       }},
+      cedent: {colKey:"cedentCol", excludedKey:"cedentExcluded", touchedKey:"cedentColTouched", elPrefix:"cedent", allLabel:"Все цеденты", guess:function(){
+        return findHeader([/^наименование цедента$/i, /^цедент$/i, /^наименование ц[еэ]ндента$/i]);
+      }},
       operator:  {colKey:"operatorCol",  excludedKey:"operatorExcluded",  touchedKey:"operatorColTouched",  elPrefix:"operator",  allLabel:"Все источники", guess:function(){
         var named = state.headers.filter(function(h){ return /оператор/i.test(h); });
         return named.length ? named[0] : "";
       }}
     };
-    var FILTER_HINT_LABEL = {status:"статус", portfolio:"портфель", operator:"источник"};
+    var FILTER_HINT_LABEL = {status:"статус", portfolio:"портфель", cedent:"цедент", operator:"источник"};
     function updateFilterHint(){
       var parts = [];
       Object.keys(FILTER_KINDS).forEach(function(kind){
@@ -6794,12 +6810,14 @@
         if(e.target.closest("[data-act=none]")){
           panel.querySelectorAll("input[type=checkbox]").forEach(function(cb){ cb.checked=false; });
           settings[cfg.excludedKey] = []; settings[kind+"Included"] = [];
+          if(kind==="cedent") settings[cfg.touchedKey]=true;
           saveSettings(); renderFilterPanel(kind); updateFilterHint(); recompute();
           return;
         }
         if(e.target.tagName==="INPUT" && e.target.type==="checkbox"){
           var checkedVals = Array.from(panel.querySelectorAll("input[type=checkbox]:checked")).map(function(cb){ return cb.value; });
           settings[cfg.excludedKey] = []; settings[kind+"Included"] = checkedVals;
+          if(kind==="cedent") settings[cfg.touchedKey]=true;
           saveSettings(); updateFilterHint(); recompute();
           var includedCount = checkedVals.length;
           btn.innerHTML = esc(includedCount===values.length?"Все текущие":(includedCount+" из "+values.length))+' <span class="car">▾</span>';
@@ -6814,6 +6832,12 @@
       var v=colValue(r,settings.portfolioCol), k=filterKey(v);
       if(!state.portNames.has(k)) state.portNames.set(k,v);
       return state.portNames.get(k);
+    }
+    function cedentName(r){
+      if(!settings.cedentCol) return "";
+      var v=colValue(r,settings.cedentCol), k=filterKey(v);
+      if(!state.cedentNames.has(k)) state.cedentNames.set(k,v);
+      return state.cedentNames.get(k);
     }
     function distribute(){
       state.groups=new Map();
@@ -6831,8 +6855,9 @@
         if(!state.headers.includes(col)) return fail("Колонка «"+col+"» отсутствует в файле. Выберите подходящую колонку фильтра «"+FILTER_HINT_LABEL[kind]+"» или явно отключите его.");
         rules.push({col:col,allowed:filterRule(kind)});
       }
-      var excludedCount=0, unidentifiedCount=0, badDebtCount=0, totalCount=0, totalSum=0, portTotals=new Map();
-      state.portNames=new Map();
+      var excludedCount=0, unidentifiedCount=0, badDebtCount=0, totalCount=0, totalSum=0, portTotals=new Map(), cedentTotals=new Map();
+      state.portNames=new Map(); state.cedentNames=new Map();
+      var differentCedent=!!settings.cedentCol && settings.cedentCol!==settings.portfolioCol;
       state.rows.forEach(function(r){
         if(!rules.every(function(rule){ return rule.allowed(colValue(r,rule.col)); })){ r.__excluded=true; excludedCount++; return; }
         var val=debtValue(r);
@@ -6842,17 +6867,21 @@
         if(!key){ r.__unidentified=true; unidentifiedCount++; return; }
         r.__debtorKey=key;
         var g=state.groups.get(key);
-        if(!g){ g={rows:[],count:0,sum:0,ports:new Map()}; state.groups.set(key,g); }
+        if(!g){ g={rows:[],count:0,sum:0,ports:new Map(),cedents:new Map()}; state.groups.set(key,g); }
         g.rows.push(r); g.count++; g.sum+=val; totalCount++; totalSum+=val;
         var port=portfolioName(r);
         g.ports.set(port,(g.ports.get(port)||0)+1); portTotals.set(port,(portTotals.get(port)||0)+1);
+        if(settings.cedentCol){
+          var cedent=cedentName(r);
+          g.cedents.set(cedent,(g.cedents.get(cedent)||0)+1); cedentTotals.set(cedent,(cedentTotals.get(cedent)||0)+1);
+        }
       });
       var isTargets=settings.method==="targets";
       var emps=settings.employees.filter(function(e){ return e.active && e.name.trim() && (!isTargets || e.targetCount>0 || e.targetSum>0); });
       if(!emps.length) return fail(isTargets?"Задайте активным сотрудникам цели по количеству и/или сумме.":"Добавьте хотя бы одного активного сотрудника.");
       if(new Set(emps.map(function(e){return filterKey(e.name);})).size!==emps.length) return fail("В списке есть одинаковые имена сотрудников. Устраните дубли.");
       var loads=emps.map(function(e){
-        return {name:e.name.trim(),weight:Math.max(0.0001,Number(e.weight)||1),count:0,sum:0,debtorCount:0,ports:new Map(),
+        return {name:e.name.trim(),weight:Math.max(0.0001,Number(e.weight)||1),count:0,sum:0,debtorCount:0,ports:new Map(),cedents:new Map(),
           targetCount:isTargets && e.targetCount>0?Math.floor(e.targetCount):Infinity,
           targetSum:isTargets && e.targetSum>0?e.targetSum:Infinity};
       });
@@ -6864,7 +6893,9 @@
       // Группа с несколькими портфелями остаётся неделимой; для очереди берём её самый редкий портфель.
       var queues=new Map();
       groups.forEach(function(g){
-        var port=Array.from(g.ports.keys()).sort(function(a,b){return portTotals.get(a)-portTotals.get(b);})[0];
+        var buckets=!settings.portfolioCol && differentCedent ? g.cedents : g.ports;
+        var totals=!settings.portfolioCol && differentCedent ? cedentTotals : portTotals;
+        var port=Array.from(buckets.keys()).sort(function(a,b){return totals.get(a)-totals.get(b);})[0];
         if(!queues.has(port)) queues.set(port,[]);
         queues.get(port).push(g);
       });
@@ -6888,8 +6919,16 @@
             diversity+=n/g.count*(2*(l.ports.get(p)||0)+n)/ideal;
           });
         }
-        // Приоритет метода, затем баланс портфелей и числа должников. Никаких случайных назначений.
-        return countFactor*cnt+sumFactor*sum+0.9*diversity+0.15*(2*l.debtorCount+1)/Math.max(1,groups.length*share);
+        var cedentDiversity=0;
+        if(differentCedent){
+          g.cedents.forEach(function(n,c){
+            var ideal=Math.max(1,cedentTotals.get(c)*share);
+            if(isTargets && Number.isFinite(l.targetCount) && totalCount) ideal=Math.max(1,cedentTotals.get(c)*Math.min(share,l.targetCount/totalCount));
+            cedentDiversity+=n/g.count*(2*(l.cedents.get(c)||0)+n)/ideal;
+          });
+        }
+        // Цедент — дополнительный критерий баланса, не заменяющий отдельные цессии.
+        return countFactor*cnt+sumFactor*sum+0.9*diversity+(settings.portfolioCol?0.45:0.9)*cedentDiversity+0.15*(2*l.debtorCount+1)/Math.max(1,groups.length*share);
       }
       var noSlotCount=0;
       ordered.forEach(function(g){
@@ -6903,6 +6942,7 @@
         g.rows.forEach(function(r){r.__employee=best.name;});
         best.count+=g.count; best.sum+=g.sum; best.debtorCount++;
         g.ports.forEach(function(n,p){best.ports.set(p,(best.ports.get(p)||0)+n);});
+        g.cedents.forEach(function(n,c){best.cedents.set(c,(best.cedents.get(c)||0)+n);});
       });
       return {ok:true,breakdown:loads,excludedCount:excludedCount,noSlotCount:noSlotCount,unidentifiedCount:unidentifiedCount,badDebtCount:badDebtCount};
     }
@@ -6910,7 +6950,7 @@
       var isTargets=settings.method==="targets", map=new Map();
       settings.employees.forEach(function(e){
         if(!e.active || !e.name.trim() || (isTargets && !(e.targetCount>0 || e.targetSum>0))) return;
-        map.set(e.name.trim(),{name:e.name.trim(),count:0,sum:0,debtorCount:0,ports:new Map(),
+        map.set(e.name.trim(),{name:e.name.trim(),count:0,sum:0,debtorCount:0,ports:new Map(),cedents:new Map(),
           targetCount:isTargets && e.targetCount>0?Math.floor(e.targetCount):Infinity,
           targetSum:isTargets && e.targetSum>0?e.targetSum:Infinity});
       });
@@ -6923,6 +6963,7 @@
         if(!r.__employee || !map.has(r.__employee)) return;
         var l=map.get(r.__employee), p=portfolioName(r);
         l.count++; l.sum+=debtValue(r)||0; l.ports.set(p,(l.ports.get(p)||0)+1);
+        if(settings.cedentCol){ var c=cedentName(r); l.cedents.set(c,(l.cedents.get(c)||0)+1); }
       });
       state.groups.forEach(function(g){ var l=map.get(g.rows[0].__employee); if(l) l.debtorCount++; });
       return {breakdown:Array.from(map.values()),excludedCount:excludedCount,noSlotCount:noSlotCount,unidentifiedCount:unidentifiedCount,badDebtCount:badDebtCount};
@@ -7040,16 +7081,18 @@
         '<tbody id="'+prefix+'resultBody">'+(tableRows || '<tr><td colspan="'+(state.headers.length+1)+'">Нет строк</td></tr>')+'</tbody>'+
         '</table></div></section>';
 
-      var portfolioHtml="";
-      if(settings.portfolioCol){
-        var portNames=new Set();
-        breakdown.forEach(function(l){l.ports.forEach(function(n,p){portNames.add(p);});});
-        var list=Array.from(portNames).sort(function(a,b){return a.localeCompare(b,"ru");});
-        portfolioHtml='<section style="margin-bottom:18px"><div class="head"><h2>Баланс портфелей</h2><span class="hint">количество договоров каждого портфеля у сотрудников</span></div><div class="ana-scroll"><table class="ana-table"><thead><tr><th>Портфель</th>'+breakdown.map(function(l){return '<th class="num">'+esc(l.name)+'</th>';}).join("")+'<th class="num">Всего</th></tr></thead><tbody>'+
-          list.map(function(p){var total=0;return '<tr><td class="nm">'+esc(p)+'</td>'+breakdown.map(function(l){var n=l.ports.get(p)||0;total+=n;return '<td class="num">'+fmtInt.format(n)+'</td>';}).join("")+'<td class="num">'+fmtInt.format(total)+'</td></tr>';}).join("")+
+      function categoryBalance(key,title,label,hint){
+        var items=new Set();
+        breakdown.forEach(function(l){l[key].forEach(function(n,p){items.add(p);});});
+        var list=Array.from(items).sort(function(a,b){return a.localeCompare(b,"ru");});
+        return '<section style="margin-bottom:18px"><div class="head"><h2>'+esc(title)+'</h2><span class="hint">'+esc(hint)+'</span></div><div class="ana-scroll"><table class="ana-table"><thead><tr><th>'+esc(label)+'</th>'+
+          breakdown.map(function(l){return '<th class="num">'+esc(l.name)+'</th>';}).join("")+'<th class="num">Всего</th></tr></thead><tbody>'+
+          list.map(function(p){var total=0;return '<tr><td class="nm">'+esc(p)+'</td>'+breakdown.map(function(l){var n=l[key].get(p)||0;total+=n;return '<td class="num">'+fmtInt.format(n)+'</td>';}).join("")+'<td class="num">'+fmtInt.format(total)+'</td></tr>';}).join("")+
           '</tbody></table></div></section>';
       }
-      el("bodyWrap").innerHTML = tiles + barlist + portfolioHtml + table;
+      var portfolioHtml=settings.portfolioCol ? categoryBalance("ports","Баланс портфелей","Портфель","количество договоров каждого портфеля у сотрудников") : "";
+      var cedentHtml=settings.cedentCol ? categoryBalance("cedents","Баланс цедентов","Цедент","количество договоров каждого цедента у сотрудников") : "";
+      el("bodyWrap").innerHTML = tiles + barlist + portfolioHtml + cedentHtml + table;
 
       var resultBody = document.getElementById(prefix+"resultBody");
       if(resultBody && !resultBody.__wired){
@@ -7169,12 +7212,17 @@
       settings.portfolioCol = this.value; settings.portfolioColTouched = true; settings.portfolioExcluded = []; settings.portfolioIncluded = null;
       saveSettings(); renderFilterPanel("portfolio"); updateFilterHint(); recompute();
     });
+    el("cedentColSelect").addEventListener("change", function(){
+      settings.cedentCol = this.value; settings.cedentColTouched = true; settings.cedentExcluded = []; settings.cedentIncluded = null;
+      saveSettings(); renderFilterPanel("cedent"); updateFilterHint(); recompute();
+    });
     el("operatorColSelect").addEventListener("change", function(){
       settings.operatorCol = this.value; settings.operatorColTouched = true; settings.operatorExcluded = []; settings.operatorIncluded = null;
       saveSettings(); renderFilterPanel("operator"); updateFilterHint(); recompute();
     });
     wireFilterPanel("status");
     wireFilterPanel("portfolio");
+    wireFilterPanel("cedent");
     wireFilterPanel("operator");
     // Сбрасывает фильтры к значениям по умолчанию, зашитым в приложении — нужно на случай,
     // если в localStorage этого браузера остались настройки от более раннего варианта (например,
@@ -7184,13 +7232,14 @@
     var restoreBtn = el("restoreDefaultsBtn");
     if(restoreBtn) restoreBtn.addEventListener("click", function(){
       customConfirm(
-        "Вернуть фильтры (статус/портфель/оператор и диапазон суммы) к значениям по умолчанию? Текущие настройки этих фильтров будут заменены. Список сотрудников и метод распределения не изменятся.",
+        "Вернуть фильтры (статус/портфель/цедент/оператор и диапазон суммы) к значениям по умолчанию? Текущие настройки этих фильтров будут заменены. Список сотрудников и метод распределения не изменятся.",
         function(){
           settings.statusCol = DEFAULT_STATUS_COL; settings.statusExcluded = DEFAULT_STATUS_EXCLUDE.slice(); settings.statusColTouched = true;
           settings.portfolioCol = DEFAULT_PORTFOLIO_COL; settings.portfolioExcluded = DEFAULT_PORTFOLIO_EXCLUDE.slice(); settings.portfolioColTouched = true;
           settings.operatorCol = DEFAULT_OPERATOR_COL; settings.operatorExcluded = DEFAULT_OPERATOR_EXCLUDE.slice(); settings.operatorColTouched = true;
           settings.amountMin = 50000; settings.amountMax = 950000;
-          settings.statusIncluded=settings.portfolioIncluded=settings.operatorIncluded=null;
+          settings.cedentCol=""; settings.cedentExcluded=[]; settings.cedentColTouched=false;
+          settings.statusIncluded=settings.portfolioIncluded=settings.cedentIncluded=settings.operatorIncluded=null;
           saveSettings();
           populateFilterColumnSelects();
           el("amountMinInput").value = settings.amountMin;
